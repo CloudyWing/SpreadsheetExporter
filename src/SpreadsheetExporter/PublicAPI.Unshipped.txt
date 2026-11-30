@@ -51,3 +51,21 @@ static CloudyWing.SpreadsheetExporter.ExportOptions.operator !=(CloudyWing.Sprea
 static CloudyWing.SpreadsheetExporter.ExportOptions.operator ==(CloudyWing.SpreadsheetExporter.ExportOptions? left, CloudyWing.SpreadsheetExporter.ExportOptions? right) -> bool
 *REMOVED*CloudyWing.SpreadsheetExporter.Templates.Grid.GridTemplate.CreateCell(object! value, int columnSpan = 1, int rowSpan = 1, CloudyWing.SpreadsheetExporter.CellStyle? cellStyle = null) -> CloudyWing.SpreadsheetExporter.Templates.Grid.GridTemplate!
 CloudyWing.SpreadsheetExporter.Templates.Grid.GridTemplate.CreateCell(object? value, int columnSpan = 1, int rowSpan = 1, CloudyWing.SpreadsheetExporter.CellStyle? cellStyle = null) -> CloudyWing.SpreadsheetExporter.Templates.Grid.GridTemplate!
+CloudyWing.SpreadsheetExporter.CellHyperlink
+CloudyWing.SpreadsheetExporter.CellHyperlink.Tooltip.get -> string?
+CloudyWing.SpreadsheetExporter.ExternalHyperlink
+CloudyWing.SpreadsheetExporter.ExternalHyperlink.ExternalHyperlink(string! url, string? tooltip = null) -> void
+CloudyWing.SpreadsheetExporter.ExternalHyperlink.Uri.get -> System.Uri!
+CloudyWing.SpreadsheetExporter.ExternalHyperlink.Url.get -> string!
+CloudyWing.SpreadsheetExporter.WorkbookHyperlink
+CloudyWing.SpreadsheetExporter.WorkbookHyperlink.CellAddress.get -> string!
+CloudyWing.SpreadsheetExporter.WorkbookHyperlink.Reference.get -> string!
+CloudyWing.SpreadsheetExporter.WorkbookHyperlink.SheetName.get -> string!
+CloudyWing.SpreadsheetExporter.WorkbookHyperlink.WorkbookHyperlink(string! sheetName, string! cellAddress = "A1", string? tooltip = null) -> void
+CloudyWing.SpreadsheetExporter.Cell.HyperlinkGenerator.get -> CloudyWing.SpreadsheetExporter.CellGenerator<CloudyWing.SpreadsheetExporter.CellHyperlink?>?
+CloudyWing.SpreadsheetExporter.Cell.HyperlinkGenerator.set -> void
+CloudyWing.SpreadsheetExporter.Cell.GetHyperlink() -> CloudyWing.SpreadsheetExporter.CellHyperlink?
+CloudyWing.SpreadsheetExporter.RendererCapabilities.SupportsHyperlinks.get -> bool
+CloudyWing.SpreadsheetExporter.RendererCapabilities.SupportsHyperlinks.init -> void
+CloudyWing.SpreadsheetExporter.Config.CellStyleConfiguration.HyperlinkStyle.get -> CloudyWing.SpreadsheetExporter.CellStyle
+CloudyWing.SpreadsheetExporter.Config.CellStyleConfiguration.HyperlinkStyle.init -> void
