@@ -1417,23 +1417,23 @@ internal class SpreadsheetDocumentTests {
     }
 
     [Test]
-    public void ExportAsync_TokenIsCanceled_ShouldThrowOperationCanceledExceptionWithoutRendering() {
+    public async Task ExportAsync_TokenIsCanceled_ShouldThrowOperationCanceledExceptionWithoutRenderingAsync() {
         FakeStreamRenderer renderer = new();
         SpreadsheetDocument sut = CreateDocumentWithEmptySheet(renderer);
         using MemoryStream stream = new();
         using CancellationTokenSource cancellation = new();
         cancellation.Cancel();
 
-        Assert.ThrowsAsync<OperationCanceledException>(async () => await sut.ExportAsync(stream, cancellation.Token));
+        await Assert.ThrowsAsync<OperationCanceledException>(async () => await sut.ExportAsync(stream, cancellation.Token));
         Assert.That(renderer.RenderedLayouts, Is.Empty);
     }
 
     [Test]
-    public void ExportAsync_RenderFails_ShouldNotWritePartialOutput() {
+    public async Task ExportAsync_RenderFails_ShouldNotWritePartialOutputAsync() {
         SpreadsheetDocument sut = CreateDocumentWithEmptySheet(new FakeStreamRenderer { ShouldFailAfterWrite = true });
         using MemoryStream stream = new();
 
-        Assert.ThrowsAsync<InvalidOperationException>(async () => await sut.ExportAsync(stream));
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await sut.ExportAsync(stream));
         Assert.That(stream.Length, Is.Zero);
     }
 
@@ -1461,7 +1461,7 @@ internal class SpreadsheetDocumentTests {
         try {
             await File.WriteAllBytesAsync(path, [0x01]);
 
-            Assert.ThrowsAsync<IOException>(async () => await sut.ExportFileAsync(path, SpreadsheetFileMode.CreateNew));
+            await Assert.ThrowsAsync<IOException>(async () => await sut.ExportFileAsync(path, SpreadsheetFileMode.CreateNew));
             Assert.That(await File.ReadAllBytesAsync(path), Is.EqualTo(new byte[] { 0x01 }));
         } finally {
             if (File.Exists(path)) {
@@ -1471,11 +1471,11 @@ internal class SpreadsheetDocumentTests {
     }
 
     [Test]
-    public void ExportFileAsync_RenderFails_ShouldNotCreateFile() {
+    public async Task ExportFileAsync_RenderFails_ShouldNotCreateFileAsync() {
         SpreadsheetDocument sut = CreateDocumentWithEmptySheet(new FakeStreamRenderer { ShouldFailAfterWrite = true });
         string path = Path.Combine(TestContext.CurrentContext.WorkDirectory, $"{Guid.NewGuid():N}.bin");
 
-        Assert.ThrowsAsync<InvalidOperationException>(async () => await sut.ExportFileAsync(path));
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await sut.ExportFileAsync(path));
         Assert.That(File.Exists(path), Is.False);
     }
 
