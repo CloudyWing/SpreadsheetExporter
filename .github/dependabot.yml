@@ -17,3 +17,8 @@ updates:
       nuget:
         patterns:
           - '*'
+    ignore:
+      # System.Drawing.Common 11 起不支援 net8.0，net8.0 測試固定使用 10.0.x；移除 net8.0 目標後刪除此規則
+      - dependency-name: System.Drawing.Common
+        update-types:
+          - version-update:semver-major
