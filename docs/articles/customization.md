@@ -4,7 +4,7 @@
 
 ## 預設樣式
 
-`CellStyleConfiguration` 包含以下四個樣式屬性：
+`CellStyleConfiguration` 包含以下五個樣式屬性：
 
 | 屬性 | 用途 |
 | --- | --- |
@@ -12,6 +12,7 @@
 | `GridCellStyle` | `GridTemplate` 儲存格使用的預設樣式 |
 | `HeaderStyle` | `RecordSetTemplate` 標題列使用的預設樣式 |
 | `FieldStyle` | `RecordSetTemplate` 資料列使用的預設樣式 |
+| `HyperlinkStyle` | 超連結儲存格可取用的樣式，藍字加底線、無框線。不會自動套用，需由使用者指定 |
 
 ## 更改預設樣式
 

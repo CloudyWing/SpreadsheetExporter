@@ -39,6 +39,19 @@ public class Cell {
     public CellGenerator<DataValidation?>? DataValidationGenerator { get; set; }
 
     /// <summary>
+    /// Gets or sets the hyperlink generator. Pass the cell index and row index to the generator. The  index start at 0.
+    /// </summary>
+    /// <value>
+    /// The hyperlink generator.
+    /// </value>
+    /// <remarks>
+    /// The generator is independent of the value and formula generators. The generator may be invoked more than once
+    /// for the same cell, for example during layout validation and during rendering, so it must have no side effects
+    /// and return a stable result.
+    /// </remarks>
+    public CellGenerator<CellHyperlink?>? HyperlinkGenerator { get; set; }
+
+    /// <summary>
     /// Gets or sets the zero-based column (X) and row (Y) position of this cell.
     /// </summary>
     /// <value>
@@ -87,6 +100,14 @@ public class Cell {
     /// <returns>The data validation, or <c>null</c> if no validation is specified.</returns>
     public DataValidation? GetDataValidation() {
         return DataValidationGenerator?.Invoke(Point.X, Point.Y);
+    }
+
+    /// <summary>
+    /// Gets the hyperlink.
+    /// </summary>
+    /// <returns>The hyperlink, or <c>null</c> if no hyperlink is specified.</returns>
+    public CellHyperlink? GetHyperlink() {
+        return HyperlinkGenerator?.Invoke(Point.X, Point.Y);
     }
 
     /// <summary>

@@ -1,3 +1,5 @@
+using System.Drawing;
+
 namespace CloudyWing.SpreadsheetExporter.Config;
 
 /// <summary>
@@ -36,6 +38,12 @@ public sealed class CellStyleConfiguration {
             HorizontalAlignment = HorizontalAlignment.Center,
             HasBorder = true
         };
+        HyperlinkStyle = cellStyle with {
+            Font = cellStyle.Font with {
+                Color = Color.FromArgb(0x05, 0x63, 0xC1),
+                Style = cellStyle.Font.Style | FontStyles.Underline
+            }
+        };
     }
 
     /// <summary>
@@ -57,4 +65,13 @@ public sealed class CellStyleConfiguration {
     /// Gets the cell style applied to data fields.
     /// </summary>
     public CellStyle FieldStyle { get; init; }
+
+    /// <summary>
+    /// Gets the cell style intended for cells that carry a hyperlink: blue text with an underline and no border.
+    /// </summary>
+    /// <remarks>
+    /// This style is not applied automatically. Assign it to the cells that carry a hyperlink, or combine it with
+    /// another style, for example <c>FieldStyle with { Font = HyperlinkStyle.Font }</c> to keep the border.
+    /// </remarks>
+    public CellStyle HyperlinkStyle { get; init; }
 }

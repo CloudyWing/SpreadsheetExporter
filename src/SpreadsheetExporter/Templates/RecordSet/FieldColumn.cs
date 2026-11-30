@@ -64,6 +64,12 @@ internal class FieldColumn<TRecord, TField> : RecordSetColumnBase<TRecord> {
     /// <value>The field data validation generator.</value>
     public Func<FieldContext<TRecord, TField>, DataValidation?>? FieldDataValidationGenerator { get; set; }
 
+    /// <summary>
+    /// Gets or sets the field hyperlink generator.
+    /// </summary>
+    /// <value>The field hyperlink generator.</value>
+    public Func<FieldContext<TRecord, TField>, CellHyperlink?>? FieldHyperlinkGenerator { get; set; }
+
     internal override bool HasFieldValue
         => FieldValueGenerator is not null
             || (!string.IsNullOrWhiteSpace(FieldKey) && FieldFormulaGenerator is null);
@@ -71,6 +77,8 @@ internal class FieldColumn<TRecord, TField> : RecordSetColumnBase<TRecord> {
     internal override bool HasFieldFormula => FieldFormulaGenerator is not null;
 
     internal override bool HasFieldDataValidation => FieldDataValidationGenerator is not null;
+
+    internal override bool HasFieldHyperlink => FieldHyperlinkGenerator is not null;
 
     private static string GetFieldKeyByExpression(Expression<Func<TRecord, TField>> expression) {
         Stack<string> memberExpressions = [];
@@ -209,5 +217,9 @@ internal class FieldColumn<TRecord, TField> : RecordSetColumnBase<TRecord> {
     /// <inheritdoc/>
     public override DataValidation? GetFieldDataValidation(RecordContext<TRecord> recordContext) {
         return GetFromGenerator(FieldDataValidationGenerator, null, recordContext);
+    }
+
+    internal override CellHyperlink? GetFieldHyperlink(RecordContext<TRecord> recordContext) {
+        return GetFromGenerator(FieldHyperlinkGenerator, null, recordContext);
     }
 }

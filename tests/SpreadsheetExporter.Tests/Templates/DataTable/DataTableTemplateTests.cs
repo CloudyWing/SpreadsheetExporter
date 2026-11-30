@@ -285,6 +285,81 @@ namespace CloudyWing.SpreadsheetExporter.Tests.Templates.DataTable {
         }
 
         [Test]
+        public void GetLayout_WithFieldHyperlinkGeneratorUsingValue_ShouldPassCellValue() {
+            template.Columns[1].FieldHyperlinkGenerator = context => new WorkbookHyperlink((string)context.Value!);
+
+            Cell[] nameCells = template.GetLayout().Cells.Where(x => x.Point.X == 1 && x.Point.Y > 0).ToArray();
+
+            Assert.That(
+                nameCells.Select(x => ((WorkbookHyperlink)x.GetHyperlink()!).Reference),
+                Is.EqualTo(new[] { "'Alice'!A1", "'Bob'!A1", "'Charlie'!A1" })
+            );
+        }
+
+        [Test]
+        public void GetLayout_WithFieldHyperlinkGeneratorUsingOtherColumn_ShouldPassWholeRow() {
+            List<DataRowContext> contexts = [];
+            template.Columns[0].FieldHyperlinkGenerator = context => {
+                contexts.Add(context);
+                return new WorkbookHyperlink((string)context.DataRow["Name"]);
+            };
+
+            Cell[] idCells = template.GetLayout().Cells.Where(x => x.Point.X == 0 && x.Point.Y > 0).ToArray();
+            string[] references = idCells.Select(x => ((WorkbookHyperlink)x.GetHyperlink()!).Reference).ToArray();
+
+            Assert.Multiple(() => {
+                Assert.That(references, Is.EqualTo(new[] { "'Alice'!A1", "'Bob'!A1", "'Charlie'!A1" }));
+                Assert.That(contexts.Select(x => x.DataRowIndex), Is.EqualTo(new[] { 0, 1, 2 }));
+                Assert.That(contexts.Select(x => x.RowIndex), Is.EqualTo(new[] { 1, 2, 3 }));
+                Assert.That(contexts.Select(x => x.ColumnName), Is.All.EqualTo("Id"));
+            });
+        }
+
+        [Test]
+        public void GetLayout_WithDbNullValueAndGeneratorReturningNull_ShouldNotCreateHyperlink() {
+            dataTable.Rows.Add(4, DBNull.Value, 40);
+            object? receivedValue = new object();
+            template.Columns[1].FieldHyperlinkGenerator = context => {
+                if (context.DataRowIndex == 3) {
+                    receivedValue = context.Value;
+                }
+
+                return context.Value is null ? null : new ExternalHyperlink("https://example.com");
+            };
+
+            Cell lastNameCell = template.GetLayout().Cells.Single(x => x.Point.X == 1 && x.Point.Y == 4);
+
+            Assert.Multiple(() => {
+                Assert.That(lastNameCell.GetHyperlink(), Is.Null);
+                Assert.That(receivedValue, Is.Null);
+            });
+        }
+
+        [Test]
+        public void GetLayout_WithoutFieldHyperlinkGenerator_ShouldLeaveHyperlinkGeneratorNull() {
+            Assert.That(template.GetLayout().Cells.Select(x => x.HyperlinkGenerator), Is.All.Null);
+        }
+
+        [Test]
+        public void GetLayout_WithHyperlinkAndValueAndFormulaGenerators_ShouldStillThrowExistingException() {
+            template.Columns.Clear();
+            template.Columns.Add(new DataTableColumn {
+                ColumnName = "Age",
+                HeaderText = "Age",
+                FieldValueGenerator = value => value,
+                FieldFormulaGenerator = value => $"A{value}",
+                FieldHyperlinkGenerator = _ => new ExternalHyperlink("https://example.com")
+            });
+
+            InvalidOperationException exception = Assert.Throws<InvalidOperationException>(() => template.GetLayout())!;
+
+            Assert.That(
+                exception.Message,
+                Does.Contain("Cannot use both FieldValueGenerator and FieldFormulaGenerator")
+            );
+        }
+
+        [Test]
         public void DataTable_SetTableWithDifferentColumns_RebuildsColumnsAndRendersNewTable() {
             System.Data.DataTable otherTable = new();
             otherTable.Columns.Add("Code", typeof(string));

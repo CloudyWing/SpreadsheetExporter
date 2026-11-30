@@ -40,6 +40,31 @@ internal class GeneratorColumnTests {
         });
     }
 
+    [Test]
+    public void FieldHyperlinkGenerator_WhenNotConfigured_ShouldHaveNoHyperlink() {
+        GeneratorColumn<Record> sut = new();
+
+        Assert.Multiple(() => {
+            Assert.That(sut.HasFieldHyperlink, Is.False);
+            Assert.That(sut.GetFieldHyperlink(context), Is.Null);
+        });
+    }
+
+    [Test]
+    public void FieldHyperlinkGenerator_WhenConfigured_ShouldReturnGeneratedHyperlink() {
+        GeneratorColumn<Record> sut = new() {
+            FieldHyperlinkGenerator = x => new WorkbookHyperlink($"Sheet{x.Record.Id}")
+        };
+
+        CellHyperlink? actual = sut.GetFieldHyperlink(context);
+
+        Assert.Multiple(() => {
+            Assert.That(sut.HasFieldHyperlink, Is.True);
+            Assert.That(actual, Is.InstanceOf<WorkbookHyperlink>());
+            Assert.That(((WorkbookHyperlink)actual!).Reference, Is.EqualTo("'Sheet5'!A1"));
+        });
+    }
+
     private sealed class Record {
         public int Id { get; init; }
     }

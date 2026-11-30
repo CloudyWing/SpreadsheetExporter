@@ -114,6 +114,9 @@ public class DataTableTemplateJsonParser : ITemplateJsonParserWithContext {
         )
             ? JsonDataValidationParser.Parse(dataValidationElement, columnContext.Property("DataValidation"))
             : null;
+        CellHyperlink? hyperlink = columnElement.TryGetPropertyIgnoreCase("Hyperlink", out JsonElement hyperlinkElement)
+            ? JsonHyperlinkParser.Parse(hyperlinkElement, columnContext.Property("Hyperlink"))
+            : null;
         bool hasValue = columnElement.TryGetPropertyIgnoreCase("Value", out JsonElement valueElement);
         bool hasFormula = columnElement.TryGetPropertyIgnoreCase("Formula", out JsonElement formulaElement);
 
@@ -136,6 +139,7 @@ public class DataTableTemplateJsonParser : ITemplateJsonParserWithContext {
             headerStyle,
             fieldStyle,
             dataValidation,
+            hyperlink,
             hasValue,
             value,
             formula
@@ -236,6 +240,10 @@ public class DataTableTemplateJsonParser : ITemplateJsonParserWithContext {
             column.FieldDataValidationGenerator = value => columnDefinition.DataValidation;
         }
 
+        if (columnDefinition.Hyperlink is not null) {
+            column.FieldHyperlinkGenerator = context => columnDefinition.Hyperlink;
+        }
+
         if (columnDefinition.HasValue) {
             column.FieldValueGenerator = value => columnDefinition.Value;
         }
@@ -259,6 +267,7 @@ public class DataTableTemplateJsonParser : ITemplateJsonParserWithContext {
         CellStyle? HeaderStyle,
         CellStyle? FieldStyle,
         DataValidation? DataValidation,
+        CellHyperlink? Hyperlink,
         bool HasValue,
         object? Value,
         string? Formula

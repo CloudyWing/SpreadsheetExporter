@@ -5,4 +5,5 @@ CloudyWing.SpreadsheetExporter.Renderer.ClosedXML.ExcelRenderer.ContentType.get 
 CloudyWing.SpreadsheetExporter.Renderer.ClosedXML.ExcelRenderer.ExcelRenderer() -> void
 CloudyWing.SpreadsheetExporter.Renderer.ClosedXML.ExcelRenderer.FileNameExtension.get -> string!
 CloudyWing.SpreadsheetExporter.Renderer.ClosedXML.ExcelRenderer.Render(System.Collections.Generic.IEnumerable<CloudyWing.SpreadsheetExporter.SheetLayout!>! contexts) -> byte[]!
+CloudyWing.SpreadsheetExporter.Renderer.ClosedXML.ExcelRenderer.Render(System.Collections.Generic.IEnumerable<CloudyWing.SpreadsheetExporter.SheetLayout!>! layouts, System.IO.Stream! stream) -> void
 virtual CloudyWing.SpreadsheetExporter.Renderer.ClosedXML.ExcelRenderer.OnSheetCreated(ClosedXML.Excel.IXLWorksheet! worksheet, CloudyWing.SpreadsheetExporter.SheetLayout! context) -> void

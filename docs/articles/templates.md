@@ -59,9 +59,11 @@ template.CreateRow()
     .CreateCell((cellIndex, rowIndex) => $"=SUM(A{rowIndex + 1},1)");
 ```
 
+公式儲存格可同時設定超連結，寫法見 [超連結](#超連結)。
+
 ### 完整自訂儲存格
 
-使用 `Action<Cell>` 多載可同時設定值、公式與資料驗證：
+使用 `Action<Cell>` 多載可同時設定值、公式、資料驗證與超連結：
 
 ```csharp
 template.CreateRow();
@@ -74,6 +76,39 @@ template.CreateCell(cell => {
     };
 });
 ```
+
+### 超連結
+
+儲存格可設定超連結，目標分為外部網址與同一活頁簿內的位置。透過 `Action<Cell>` 多載設定 `HyperlinkGenerator`，generator 回傳 `null` 時該儲存格沒有連結。
+
+```csharp
+template.CreateRow();
+template.CreateCell(
+    cell => {
+        cell.ValueGenerator = (_, _) => "官方網站";
+        cell.HyperlinkGenerator = (_, _) => new ExternalHyperlink("https://example.com", "開啟官方網站");
+    },
+    cellStyle: SpreadsheetManager.DefaultCellStyles.HyperlinkStyle
+);
+template.CreateCell(cell => {
+    cell.ValueGenerator = (_, _) => "前往訂單明細";
+    cell.HyperlinkGenerator = (_, _) => new WorkbookHyperlink("dbo.Orders", "B2", "前往明細");
+});
+```
+
+| 型別 | 目標 | 說明 |
+| --- | --- | --- |
+| `ExternalHyperlink` | 外部網址 | 只接受 `http`、`https` 與 `mailto` 的絕對網址。其他 scheme、相對網址與含控制字元的值，會在建立物件時拋出 `ArgumentException` |
+| `WorkbookHyperlink` | 同一活頁簿內的位置 | 以工作表名稱與儲存格位置指定目標，位置可為單一儲存格（如 `B2`）或範圍（如 `A1:C3`），省略時為 `A1`。工作表名稱直接傳入原名即可，名稱中的空白、句點與單引號由函式庫處理 |
+
+兩種型別都可選填 Tooltip，空字串視為不設定。連結物件建立後不可變，可由多個儲存格共用。
+
+- **外觀**：函式庫不會自動套用藍字與底線，連結外觀完全由儲存格樣式決定。`SpreadsheetManager.DefaultCellStyles.HyperlinkStyle` 提供藍字加底線、無框線的樣式，需要保留框線時以 `with` 組合，例如 `FieldStyle with { Font = HyperlinkStyle.Font }`。
+- **與公式並用**：同一個儲存格可同時設定 `FormulaGenerator` 與 `HyperlinkGenerator`。
+- **合併儲存格**：設定 `columnSpan` 或 `rowSpan` 時，連結寫在合併範圍的左上角儲存格。
+- **目標工作表檢查**：`GetLayoutDiagnostics()` 與 `ValidateLayout()` 會檢查活頁簿內連結的目標工作表是否存在於同一份文件，名稱比對不分大小寫，不存在時回報 `SE-LAYOUT-007`。`Export()` 預設不驗證，指向不存在工作表的連結仍會寫入檔案。連結目標須使用工作表的最終名稱，工作表名稱重複時 `CreateSheet` 會改名為 `名稱(1)`，連結不會跟著改寫。
+- **generator 的呼叫次數**：版面驗證與輸出各會呼叫一次 `HyperlinkGenerator`，generator 須無副作用且每次回傳相同結果。
+- **Renderer 支援**：Renderer 須宣告 `RendererCapabilities.SupportsHyperlinks`。內建的 ClosedXML renderer 支援超連結。
 
 ## DataTableTemplate
 
@@ -116,6 +151,31 @@ template.Columns[1].FieldDataValidationGenerator = value => new DataValidation {
     Value2 = 120
 };
 ```
+
+### 超連結
+
+`DataTableColumn.FieldHyperlinkGenerator` 接收 `DataRowContext`，可依儲存格值或同一列的其他欄位決定連結目標。回傳 `null` 表示該列沒有連結。
+
+```csharp
+System.Data.DataTable linkTable = new System.Data.DataTable();
+linkTable.Columns.Add("Name", typeof(string));
+linkTable.Columns.Add("Url", typeof(string));
+linkTable.Columns.Add("Sheet", typeof(string));
+linkTable.Rows.Add("Orders", "https://example.com/orders", "dbo.Orders");
+linkTable.Rows.Add("Customers", DBNull.Value, "dbo.Customers");
+
+DataTableTemplate template = new DataTableTemplate(linkTable);
+
+// Name 欄的每個儲存格連到同一列 Sheet 欄指定的工作表
+template.Columns[0].FieldHyperlinkGenerator = context =>
+    new WorkbookHyperlink((string)context.DataRow["Sheet"]);
+
+// 依儲存格值產生外部連結，值為 DBNull 時 context.Value 為 null，該列不設連結
+template.Columns[1].FieldHyperlinkGenerator = context =>
+    context.Value is string url ? new ExternalHyperlink(url, "開啟網站") : null;
+```
+
+連結型別、外觀、目標工作表檢查與 generator 的注意事項，與 GridTemplate 的 [超連結](#超連結) 相同。
 
 ### 依整列資料設定樣式
 
@@ -287,6 +347,34 @@ template.Columns.Add<string>(
 ```
 
 清單驗證的 `ListItems` 會以逗號串接成 Excel 字串常值。項目中的雙引號會自動跳脫；Excel 無法跳脫逗號，含逗號的項目會被拆成多個選項。ClosedXML renderer 的清單來源（含前後雙引號）上限為 255 個字元，超過時拋出 `ArgumentOutOfRangeException`。
+
+### 超連結
+
+`UseHyperlink` 可依每筆記錄決定連結目標。它可單獨使用，也可搭配 `UseValue` 或 `UseFormula`，欄位型別的 `Add` 多載則保留欄位值作為儲存格內容。generator 回傳 `null` 的記錄沒有連結，不影響其他記錄。
+
+```csharp
+public class TableEntry {
+    public string Name { get; set; }
+    public string SheetName { get; set; }
+}
+
+List<TableEntry> entries = [
+    new TableEntry { Name = "訂單", SheetName = "dbo.Orders" },
+    new TableEntry { Name = "客戶", SheetName = "dbo.Customers" }
+];
+
+// 每筆記錄連到以 SheetName 命名的工作表
+RecordSetTemplate<TableEntry> tableList = new RecordSetTemplate<TableEntry>(entries);
+tableList.Columns.Add<string>(
+    "名稱",
+    entry => entry.Name,
+    configureGenerators: config => config.UseHyperlink(
+        context => new WorkbookHyperlink(context.Record.SheetName, tooltip: "前往明細")
+    )
+);
+```
+
+連結型別、外觀、目標工作表檢查與 generator 的注意事項，與 GridTemplate 的 [超連結](#超連結) 相同。繼承 `RecordSetColumnBase<T>` 自訂的欄位類別目前不支援超連結。
 
 ## MergedTemplate
 

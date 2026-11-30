@@ -66,6 +66,75 @@ internal class RecordSetColumnCollectionTests {
     }
 
     [Test]
+    public void Add_WithOnlyUseHyperlink_ShouldNotThrowAndConfigureGeneratorColumn() {
+        columns.Add("Link", configureGenerators: x => x.UseHyperlink(context => new WorkbookHyperlink(context.Record.Name!)));
+
+        GeneratorColumn<Record> column = (GeneratorColumn<Record>)columns.Single();
+        RecordContext<Record> context = new(0, 0, new Record { Name = "dbo.Orders" });
+
+        Assert.Multiple(() => {
+            Assert.That(column.HasFieldHyperlink, Is.True);
+            Assert.That(column.HasFieldValue, Is.False);
+            Assert.That(((WorkbookHyperlink)column.GetFieldHyperlink(context)!).Reference, Is.EqualTo("'dbo.Orders'!A1"));
+        });
+    }
+
+    [Test]
+    public void Add_WithUseValueAndUseHyperlink_ShouldConfigureBoth() {
+        columns.Add("Link", configureGenerators: x => {
+            x.UseValue(context => context.Record.Name);
+            x.UseHyperlink(context => new ExternalHyperlink("https://example.com"));
+        });
+
+        GeneratorColumn<Record> column = (GeneratorColumn<Record>)columns.Single();
+
+        Assert.Multiple(() => {
+            Assert.That(column.HasFieldValue, Is.True);
+            Assert.That(column.HasFieldHyperlink, Is.True);
+        });
+    }
+
+    [Test]
+    public void Add_WithUseFormulaAndUseHyperlink_ShouldConfigureBoth() {
+        columns.Add("Link", configureGenerators: x => {
+            x.UseFormula(context => "1+1");
+            x.UseHyperlink(context => new ExternalHyperlink("https://example.com"));
+        });
+
+        GeneratorColumn<Record> column = (GeneratorColumn<Record>)columns.Single();
+
+        Assert.Multiple(() => {
+            Assert.That(column.HasFieldFormula, Is.True);
+            Assert.That(column.HasFieldHyperlink, Is.True);
+        });
+    }
+
+    [Test]
+    public void Add_WithFieldColumnAndUseHyperlink_ShouldKeepFieldValueAndConfigureHyperlink() {
+        columns.Add<string?>("Link", x => x.Name, configureGenerators: x => x.UseHyperlink(
+            context => new WorkbookHyperlink(context.Value!)
+        ));
+
+        FieldColumn<Record, string?> column = (FieldColumn<Record, string?>)columns.Single();
+        RecordContext<Record> context = new(0, 0, new Record { Name = "my sheet" });
+
+        Assert.Multiple(() => {
+            Assert.That(column.HasFieldValue, Is.True);
+            Assert.That(column.GetFieldValue(context), Is.EqualTo("my sheet"));
+            Assert.That(((WorkbookHyperlink)column.GetFieldHyperlink(context)!).Reference, Is.EqualTo("'my sheet'!A1"));
+        });
+    }
+
+    [Test]
+    public void Add_WithoutAnyProvider_ShouldKeepExistingErrorMessage() {
+        Assert.That(
+            () => columns.Add("Empty", configureGenerators: _ => { }),
+            Throws.TypeOf<ArgumentException>()
+                .And.Message.EqualTo("No provider type specified. Use UseValue, UseFormula, or UseDataValidation.")
+        );
+    }
+
+    [Test]
     public void Add_ByFieldExpression_ShouldCreateFieldColumn() {
         Expression<Func<Record, int>> expression = x => x.Id;
 

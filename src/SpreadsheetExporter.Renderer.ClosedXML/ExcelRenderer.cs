@@ -18,6 +18,7 @@ public class ExcelRenderer : ISpreadsheetRendererWithCapabilities, ISpreadsheetS
         SupportsMergedCells = true,
         SupportsFormulas = true,
         SupportsDataValidation = true,
+        SupportsHyperlinks = true,
         SupportsFreezePanes = true,
         SupportsAutoFilter = true,
         SupportsMultipleSheets = true,
@@ -132,6 +133,11 @@ public class ExcelRenderer : ISpreadsheetRendererWithCapabilities, ISpreadsheetS
                 SetCellValue(xlCell, cell.GetValue());
             }
 
+            // 必須在 SetCellStyle 之前呼叫，ApplyHyperlink 會還原 ClosedXML 自動套用的連結字型
+            if (cell.GetHyperlink() is CellHyperlink hyperlink) {
+                ApplyHyperlink(worksheet, xlCell, hyperlink);
+            }
+
             // 單一儲存格直接操作 cell，避免每格都建立並追蹤一個 IXLRange
             if (cell.Size.Width == 1 && cell.Size.Height == 1) {
                 SetCellStyle(xlCell.Style, cell.GetCellStyle());
@@ -154,6 +160,22 @@ public class ExcelRenderer : ISpreadsheetRendererWithCapabilities, ISpreadsheetS
                 SetDataValidation(range.CreateDataValidation(), rangeValidation);
             }
         }
+    }
+
+    private static void ApplyHyperlink(IXLWorksheet worksheet, IXLCell xlCell, CellHyperlink hyperlink) {
+        XLHyperlink xlHyperlink = hyperlink switch {
+            ExternalHyperlink external => new XLHyperlink(external.Uri, external.Tooltip ?? ""),
+            WorkbookHyperlink workbook => new XLHyperlink(workbook.Reference, workbook.Tooltip ?? ""),
+            _ => throw new NotSupportedException($"Hyperlink type '{hyperlink.GetType().FullName}' is not supported.")
+        };
+
+        xlCell.SetHyperlink(xlHyperlink);
+
+        // ClosedXML 設定連結後會把儲存格字色改為佈景主題的超連結色並加上底線，
+        // 連結外觀應完全由 CellStyle 決定，因此還原為工作表預設，後續 SetCellStyle 再套用指定的字色與底線。
+        // 只還原這兩項，整體重設樣式會丟失 ClosedXML 依值型別自動設定的數字格式。
+        xlCell.Style.Font.SetFontColor(worksheet.Style.Font.FontColor);
+        xlCell.Style.Font.SetUnderline(worksheet.Style.Font.Underline);
     }
 
     private static void SetCellStyle(IXLStyle xlStyle, CellStyle style) {

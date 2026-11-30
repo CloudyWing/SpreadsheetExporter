@@ -25,6 +25,11 @@ public sealed record RendererCapabilities {
     public bool SupportsDataValidation { get; init; }
 
     /// <summary>
+    /// Gets a value indicating whether the renderer supports cell hyperlinks.
+    /// </summary>
+    public bool SupportsHyperlinks { get; init; }
+
+    /// <summary>
     /// Gets a value indicating whether the renderer supports freeze panes.
     /// </summary>
     public bool SupportsFreezePanes { get; init; }

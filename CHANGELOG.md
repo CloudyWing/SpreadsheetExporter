@@ -1,5 +1,20 @@
 # Changelog
 
+## v3.3.0 (2026-12-01)
+
+### New Features
+
+- 新增儲存格超連結。`ExternalHyperlink` 連到外部網址，只接受 `http`、`https` 與 `mailto`，其他 scheme 在建立時拋出 `ArgumentException`。`WorkbookHyperlink` 連到同一活頁簿內的工作表與儲存格，工作表名稱的引號與單引號跳脫由函式庫處理。兩者皆可設定 Tooltip。
+- 新增 `Cell.HyperlinkGenerator`。`GridTemplate` 透過 `CreateCell(Action<Cell>)` 設定，`RecordSetTemplate<T>` 以 `UseHyperlink` 依每筆記錄產生連結，`DataTableTemplate` 以 `DataTableColumn.FieldHyperlinkGenerator` 依整列資料產生連結。超連結可與公式並用，合併儲存格的連結寫在左上角。
+- 連結儲存格的外觀依 `CellStyle` 決定，不自動套用藍字與底線。新增 `CellStyleConfiguration.HyperlinkStyle` 預設樣式供自行套用。
+- 新增 `RendererCapabilities.SupportsHyperlinks`，`ExcelRenderer` 宣告支援。Renderer 未宣告支援而文件使用超連結時，能力診斷回報 `SE-RENDERER-001`。
+- 新增版面診斷 `SE-LAYOUT-007`，活頁簿內連結的目標工作表不存在於同一文件時回報，名稱比對不分大小寫。
+- JSON 模板的 Grid 儲存格、RecordSet 與 DataTable 欄位支援 `Hyperlink`，以 `Url` 或 `SheetName` 擇一指定目標，`Cell` 預設為 `A1`。JSON Schema 同步支援，屬性名稱不分大小寫。
+
+### 文件
+
+- 新增 Grid、RecordSet 與 DataTable 的超連結用法、JSON `Hyperlink` 欄位說明與 `SE-LAYOUT-007` 診斷說明，預設樣式說明補上 `HyperlinkStyle`。
+
 ## v3.2.0 (2026-11-09)
 
 ### Behavior Changes

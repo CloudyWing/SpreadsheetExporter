@@ -180,6 +180,19 @@ internal static class RendererCapabilityValidator {
                 );
             }
 
+            if (cell.HyperlinkGenerator is not null) {
+                AddUnsupportedDiagnostic(
+                    diagnostics,
+                    reportedCapabilities,
+                    capabilities.SupportsHyperlinks,
+                    nameof(RendererCapabilities.SupportsHyperlinks),
+                    "Renderer capability 'SupportsHyperlinks' is disabled, "
+                    + $"but sheet '{layout.SheetName}' uses hyperlinks.",
+                    range,
+                    cellSource
+                );
+            }
+
             if (cell.CellStyleGenerator is not null) {
                 AddUnsupportedDiagnostic(
                     diagnostics,

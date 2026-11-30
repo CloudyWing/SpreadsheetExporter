@@ -241,5 +241,51 @@ namespace CloudyWing.SpreadsheetExporter.Tests.Templates.Grid {
                 Assert.That(validation!.ErrorMessage, Is.EqualTo("Text must be 10 characters or less"));
             });
         }
+
+        [Test]
+        public void CreateCell_WithConfigurator_ShouldSupportHyperlink() {
+            GridTemplate template = new();
+            template.CreateRow()
+                .CreateCell(cell => {
+                    cell.ValueGenerator = (x, y) => "回到清單";
+                    cell.HyperlinkGenerator = (x, y) => new WorkbookHyperlink("清單");
+                });
+
+            Cell cell = template.GetLayout().Cells.Single();
+            WorkbookHyperlink? hyperlink = cell.GetHyperlink() as WorkbookHyperlink;
+
+            Assert.Multiple(() => {
+                Assert.That(cell.GetValue(), Is.EqualTo("回到清單"));
+                Assert.That(hyperlink, Is.Not.Null);
+                Assert.That(hyperlink!.Reference, Is.EqualTo("'清單'!A1"));
+            });
+        }
+
+        [Test]
+        public void CreateCell_WithoutHyperlink_ShouldLeaveHyperlinkGeneratorNull() {
+            GridTemplate template = new();
+            template.CreateRow()
+                .CreateCell("A1")
+                .CreateCell(cell => cell.ValueGenerator = (x, y) => "B1");
+
+            Assert.That(template.GetLayout().Cells.Select(x => x.HyperlinkGenerator), Is.All.Null);
+        }
+
+        [Test]
+        public void CreateCell_WithHyperlinkAndColumnSpan_ShouldKeepSpan() {
+            GridTemplate template = new();
+            template.CreateRow()
+                .CreateCell(cell => {
+                    cell.ValueGenerator = (x, y) => "merged";
+                    cell.HyperlinkGenerator = (x, y) => new ExternalHyperlink("https://example.com");
+                }, columnSpan: 2);
+
+            Cell cell = template.GetLayout().Cells.Single();
+
+            Assert.Multiple(() => {
+                Assert.That(cell.Size, Is.EqualTo(new Size(2, 1)));
+                Assert.That(cell.GetHyperlink(), Is.InstanceOf<ExternalHyperlink>());
+            });
+        }
     }
 }

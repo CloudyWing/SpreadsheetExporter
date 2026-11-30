@@ -76,6 +76,39 @@ internal class FieldColumnTests {
     }
 
     [Test]
+    public void FieldHyperlinkGenerator_WhenNotConfigured_ShouldHaveNoHyperlink() {
+        FieldColumn<Record, int> sut = new(x => x.Id);
+
+        Assert.Multiple(() => {
+            Assert.That(sut.HasFieldHyperlink, Is.False);
+            Assert.That(sut.GetFieldHyperlink(context), Is.Null);
+        });
+    }
+
+    [Test]
+    public void FieldHyperlinkGenerator_WhenConfigured_ShouldReceiveFieldValue() {
+        FieldColumn<Record, int> sut = new(x => x.Id) {
+            FieldHyperlinkGenerator = field => new WorkbookHyperlink($"{field.Record.Name}{field.Value}")
+        };
+
+        CellHyperlink? actual = sut.GetFieldHyperlink(context);
+
+        Assert.Multiple(() => {
+            Assert.That(sut.HasFieldHyperlink, Is.True);
+            Assert.That(((WorkbookHyperlink)actual!).Reference, Is.EqualTo("'Alice7'!A1"));
+        });
+    }
+
+    [Test]
+    public void FieldHyperlinkGenerator_WhenFieldKeyIsEmpty_ShouldInvokeGeneratorWithDefaultContext() {
+        FieldColumn<Record, int> sut = new("") {
+            FieldHyperlinkGenerator = _ => new ExternalHyperlink("https://example.com")
+        };
+
+        Assert.That(sut.GetFieldHyperlink(context), Is.InstanceOf<ExternalHyperlink>());
+    }
+
+    [Test]
     public void GetFieldValue_NestedObjectIsNullWithExpression_ShouldReturnNull() {
         RecordContext<Record> nullNestedContext = new(0, 0, new Record { Id = 1 });
         FieldColumn<Record, string> sut = new(x => x.Nested!.Code!);
