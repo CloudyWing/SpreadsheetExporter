@@ -1,5 +1,21 @@
 # Changelog
 
+## v3.4.0 (2026-12-01)
+
+### Behavior Changes
+
+- `CloudyWing.Enumeration` 升級至 0.3.0，`PaperSize` 繼承的列舉 API 隨之採用 0.3.0 的行為，例如 `GetAll()` 每次回傳同一個唯讀集合，首次讀取時才探索成員。專案若也直接引用 `CloudyWing.Enumeration`，會一併升至 0.3.0，該版的破壞性變更見 [CloudyWing.Enumeration 的 CHANGELOG](https://github.com/CloudyWing/Enumeration/blob/main/CHANGELOG.md)。
+
+### Dependencies
+
+- `CloudyWing.SpreadsheetExporter` 相依的 `CloudyWing.Enumeration` 由 0.2.0 升級至 0.3.0。
+- `CloudyWing.SpreadsheetExporter.Renderer.ClosedXML` 相依的 `ClosedXML` 由 0.105.0 升級至 0.105.1。
+
+### Build / CI
+
+- 升級建置與測試使用的套件，包含 MinVer 8、PublicApiAnalyzers 5.6、NUnit 5 與 NSubstitute 6。
+- `System.Drawing.Common` 11 不支援 `net8.0`，`net8.0` 測試維持使用 10.0.x，Dependabot 不再自動提出它的主版號更新。
+
 ## v3.3.0 (2026-12-01)
 
 ### New Features
