@@ -57,5 +57,35 @@ namespace CloudyWing.SpreadsheetExporter.Tests.Templates {
             });
         }
 
+        [Test]
+        public void Create_WithHyperlinkGenerator_ShouldKeepGeneratorAndPassShiftedRowIndex() {
+            Cell first = new() {
+                Point = new Point(0, 0),
+                ValueGenerator = (x, y) => "A1"
+            };
+            List<(int Column, int Row)> calls = [];
+            Cell second = new() {
+                Point = new Point(1, 0),
+                HyperlinkGenerator = (x, y) => {
+                    calls.Add((x, y));
+                    return new WorkbookHyperlink("Target");
+                }
+            };
+            ISheetTemplate template1 = Substitute.For<ISheetTemplate>();
+            template1.GetLayout().Returns(new TemplateLayout(new[] { first }, 2, new Dictionary<int, double?>()));
+            ISheetTemplate template2 = Substitute.For<ISheetTemplate>();
+            template2.GetLayout().Returns(new TemplateLayout(new[] { second }, 1, new Dictionary<int, double?>()));
+
+            TemplateLayout layout = TemplateLayout.Create(new[] { template1, template2 });
+            Cell combined = layout.Cells[1];
+            CellHyperlink? hyperlink = combined.GetHyperlink();
+
+            Assert.Multiple(() => {
+                Assert.That(combined.HyperlinkGenerator, Is.SameAs(second.HyperlinkGenerator));
+                Assert.That(combined.Point, Is.EqualTo(new Point(1, 2)));
+                Assert.That(hyperlink, Is.InstanceOf<WorkbookHyperlink>());
+                Assert.That(calls, Is.EqualTo(new[] { (1, 2) }));
+            });
+        }
     }
 }

@@ -99,7 +99,7 @@ public class GridTemplate : ISheetTemplate {
 
     /// <summary>
     /// Creates a cell with custom configuration using a configurator action.
-    /// This method provides full flexibility for configuring cell properties including value, formula, data validation, and style.
+    /// This method provides full flexibility for configuring cell properties including value, formula, data validation, hyperlink, and style.
     /// </summary>
     /// <param name="configurator">The action to configure the cell. The action receives the cell instance to configure.</param>
     /// <param name="columnSpan">The column span.</param>
