@@ -69,3 +69,4 @@ CloudyWing.SpreadsheetExporter.RendererCapabilities.SupportsHyperlinks.get -> bo
 CloudyWing.SpreadsheetExporter.RendererCapabilities.SupportsHyperlinks.init -> void
 CloudyWing.SpreadsheetExporter.Config.CellStyleConfiguration.HyperlinkStyle.get -> CloudyWing.SpreadsheetExporter.CellStyle
 CloudyWing.SpreadsheetExporter.Config.CellStyleConfiguration.HyperlinkStyle.init -> void
+const CloudyWing.SpreadsheetExporter.LayoutDiagnosticCodes.HyperlinkTargetSheetNotFound = "SE-LAYOUT-007" -> string!

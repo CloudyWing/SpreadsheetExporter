@@ -37,6 +37,12 @@ public static class LayoutDiagnosticCodes {
     public const string DuplicateSheetName = "SE-LAYOUT-006";
 
     /// <summary>
+    /// Indicates that a workbook hyperlink targets a sheet that does not exist in the same document.
+    /// Sheet names are compared case-insensitively.
+    /// </summary>
+    public const string HyperlinkTargetSheetNotFound = "SE-LAYOUT-007";
+
+    /// <summary>
     /// Indicates that the renderer does not support a feature used by the document.
     /// </summary>
     public const string UnsupportedRendererCapability = "SE-RENDERER-001";

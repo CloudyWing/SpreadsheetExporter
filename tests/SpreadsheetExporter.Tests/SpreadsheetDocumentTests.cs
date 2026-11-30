@@ -412,7 +412,7 @@ internal class SpreadsheetDocumentTests {
         string[] messages = diagnostics.Select(x => x.Message).ToArray();
 
         using (Assert.EnterMultipleScope()) {
-            Assert.That(diagnostics, Has.Count.EqualTo(9));
+            Assert.That(diagnostics, Has.Count.EqualTo(10));
             Assert.That(
                 diagnostics.Select(x => x.Code),
                 Is.All.EqualTo(LayoutDiagnosticCodes.UnsupportedRendererCapability)
@@ -422,6 +422,7 @@ internal class SpreadsheetDocumentTests {
             Assert.That(messages, Has.Some.Contains(nameof(RendererCapabilities.SupportsMergedCells)));
             Assert.That(messages, Has.Some.Contains(nameof(RendererCapabilities.SupportsFormulas)));
             Assert.That(messages, Has.Some.Contains(nameof(RendererCapabilities.SupportsDataValidation)));
+            Assert.That(messages, Has.Some.Contains(nameof(RendererCapabilities.SupportsHyperlinks)));
             Assert.That(messages, Has.Some.Contains(nameof(RendererCapabilities.SupportsFreezePanes)));
             Assert.That(messages, Has.Some.Contains(nameof(RendererCapabilities.SupportsAutoFilter)));
             Assert.That(messages, Has.Some.Contains(nameof(RendererCapabilities.SupportsWorksheetProtection)));
@@ -436,6 +437,7 @@ internal class SpreadsheetDocumentTests {
             SupportsMergedCells = true,
             SupportsFormulas = true,
             SupportsDataValidation = true,
+            SupportsHyperlinks = true,
             SupportsFreezePanes = true,
             SupportsAutoFilter = true,
             SupportsMultipleSheets = true,
@@ -447,6 +449,197 @@ internal class SpreadsheetDocumentTests {
         IReadOnlyList<LayoutDiagnostic> diagnostics = sut.GetRendererCapabilityDiagnostics();
 
         Assert.That(diagnostics, Is.Empty);
+    }
+
+    [Test]
+    public void GetRendererCapabilityDiagnostics_WithManyHyperlinksAndNoSupport_ShouldReportOnce() {
+        SpreadsheetDocument sut = new(new CapabilityRenderer(new RendererCapabilities()));
+        AddHyperlinkSheet(sut, "Main", [.. Enumerable.Repeat<CellHyperlink?>(new ExternalHyperlink("https://example.com"), 100)]);
+
+        IReadOnlyList<LayoutDiagnostic> diagnostics = sut.GetRendererCapabilityDiagnostics();
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(diagnostics, Has.Count.EqualTo(1));
+            Assert.That(diagnostics[0].Code, Is.EqualTo(LayoutDiagnosticCodes.UnsupportedRendererCapability));
+            Assert.That(diagnostics[0].Message, Does.Contain(nameof(RendererCapabilities.SupportsHyperlinks)));
+        }
+    }
+
+    [Test]
+    public void GetRendererCapabilityDiagnostics_WithoutHyperlinks_ShouldNotReportHyperlinkCapability() {
+        SpreadsheetDocument sut = new(new CapabilityRenderer(new RendererCapabilities()));
+        sut.CreateSheet("Main").AddTemplate(new StubSheetTemplate(new TemplateLayout(
+            [new Cell { Point = new Point(0, 0), ValueGenerator = (_, _) => "A" }],
+            1,
+            new Dictionary<int, double?>()
+        )));
+
+        IReadOnlyList<LayoutDiagnostic> diagnostics = sut.GetRendererCapabilityDiagnostics();
+
+        Assert.That(diagnostics, Is.Empty);
+    }
+
+    [Test]
+    public void GetRendererCapabilityDiagnostics_WithGeneratorReturningNull_ShouldStillReportHyperlinkCapability() {
+        SpreadsheetDocument sut = new(new CapabilityRenderer(new RendererCapabilities()));
+        AddHyperlinkSheet(sut, "Main", [null]);
+
+        IReadOnlyList<LayoutDiagnostic> diagnostics = sut.GetRendererCapabilityDiagnostics();
+
+        Assert.That(diagnostics.Select(x => x.Message), Has.One.Contains(nameof(RendererCapabilities.SupportsHyperlinks)));
+    }
+
+    [Test]
+    public void GetLayoutDiagnostics_WithMissingHyperlinkTarget_ShouldReportOnePerSourceSheetAndTarget() {
+        SpreadsheetDocument sut = new(new FakeRenderer());
+        AddHyperlinkSheet(
+            sut, "Main",
+            new WorkbookHyperlink("dbo.Orderz"), new WorkbookHyperlink("dbo.Orderz"), new WorkbookHyperlink("dbo.Orderz")
+        );
+        AddHyperlinkSheet(sut, "dbo.Orders");
+
+        IReadOnlyList<LayoutDiagnostic> diagnostics = sut.GetLayoutDiagnostics();
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(diagnostics, Has.Count.EqualTo(1));
+            Assert.That(diagnostics[0].Code, Is.EqualTo(LayoutDiagnosticCodes.HyperlinkTargetSheetNotFound));
+            Assert.That(diagnostics[0].Code, Is.EqualTo("SE-LAYOUT-007"));
+            Assert.That(diagnostics[0].Source!.SheetName, Is.EqualTo("Main"));
+            Assert.That(diagnostics[0].Message, Does.Contain("dbo.Orderz"));
+            Assert.That(diagnostics[0].Range, Is.EqualTo(new CellRange(0, 0, 1, 1)));
+        }
+    }
+
+    [Test]
+    public void GetLayoutDiagnostics_WithDifferentMissingTargets_ShouldReportEachTarget() {
+        SpreadsheetDocument sut = new(new FakeRenderer());
+        AddHyperlinkSheet(sut, "Main", new WorkbookHyperlink("Missing1"), new WorkbookHyperlink("Missing2"));
+
+        IReadOnlyList<LayoutDiagnostic> diagnostics = sut.GetLayoutDiagnostics();
+
+        Assert.That(diagnostics.Select(x => x.Code), Is.EqualTo(new[] {
+            LayoutDiagnosticCodes.HyperlinkTargetSheetNotFound,
+            LayoutDiagnosticCodes.HyperlinkTargetSheetNotFound
+        }));
+    }
+
+    [Test]
+    public void GetLayoutDiagnostics_WithMissingTargetInTwoSourceSheets_ShouldReportEachSourceSheet() {
+        SpreadsheetDocument sut = new(new FakeRenderer());
+        AddHyperlinkSheet(sut, "First", new WorkbookHyperlink("Missing"));
+        AddHyperlinkSheet(sut, "Second", new WorkbookHyperlink("Missing"));
+
+        IReadOnlyList<LayoutDiagnostic> diagnostics = sut.GetLayoutDiagnostics();
+
+        Assert.That(diagnostics.Select(x => x.Source!.SheetName), Is.EqualTo(new[] { "First", "Second" }));
+    }
+
+    [Test]
+    public void ValidateLayout_WithMissingHyperlinkTarget_ShouldThrowWithDiagnostic() {
+        SpreadsheetDocument sut = new(new FakeRenderer());
+        AddHyperlinkSheet(sut, "Main", new WorkbookHyperlink("dbo.Orderz"));
+        AddHyperlinkSheet(sut, "dbo.Orders");
+
+        SpreadsheetLayoutException? exception = Assert.Throws<SpreadsheetLayoutException>(() => sut.ValidateLayout());
+
+        Assert.That(
+            exception!.Diagnostics.Select(x => x.Code),
+            Has.Member(LayoutDiagnosticCodes.HyperlinkTargetSheetNotFound)
+        );
+    }
+
+    [Test]
+    public void Export_WithMissingHyperlinkTarget_ShouldNotValidateByDefault() {
+        SpreadsheetDocument sut = new(new FakeRenderer());
+        AddHyperlinkSheet(sut, "Main", new WorkbookHyperlink("dbo.Orderz"));
+
+        byte[] result = sut.Export();
+
+        Assert.That(result, Is.EqualTo(ExportedBytes));
+    }
+
+    [Test]
+    public void GetLayoutDiagnostics_WithGeneratorBranchingOnRowIndex_ShouldUseSameRowIndexAsRender() {
+        List<(int Column, int Row)> calls = [];
+        FakeRenderer renderer = new();
+        SpreadsheetDocument sut = new(renderer);
+        SheetDefinition main = sut.CreateSheet("Main");
+        main.AddTemplate(new StubSheetTemplate(new TemplateLayout(
+            [new Cell { Point = new Point(0, 0), ValueGenerator = (_, _) => "A" }],
+            3,
+            new Dictionary<int, double?>()
+        )));
+        main.AddTemplate(new StubSheetTemplate(new TemplateLayout(
+            [
+                new Cell {
+                    Point = new Point(0, 0),
+                    HyperlinkGenerator = (column, row) => {
+                        calls.Add((column, row));
+                        return row == 3 ? new WorkbookHyperlink("Missing") : null;
+                    }
+                }
+            ],
+            1,
+            new Dictionary<int, double?>()
+        )));
+
+        IReadOnlyList<LayoutDiagnostic> diagnostics = sut.GetLayoutDiagnostics();
+        (int Column, int Row) validationCall = calls.Single();
+        calls.Clear();
+        sut.Export();
+        Cell renderedCell = renderer.RenderedLayouts.Single().Cells.Single(x => x.HyperlinkGenerator is not null);
+        renderedCell.GetHyperlink();
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(diagnostics, Has.Count.EqualTo(1));
+            Assert.That(validationCall, Is.EqualTo((0, 3)));
+            Assert.That(calls.Single(), Is.EqualTo(validationCall));
+        }
+    }
+
+    [TestCase("dbo.Orders")]
+    [TestCase("DBO.ORDERS")]
+    [TestCase("dbo.orders")]
+    public void GetLayoutDiagnostics_WithExistingTargetIgnoringCase_ShouldNotReportDiagnostic(string target) {
+        SpreadsheetDocument sut = new(new FakeRenderer());
+        AddHyperlinkSheet(sut, "Main", new WorkbookHyperlink(target));
+        AddHyperlinkSheet(sut, "dbo.Orders");
+
+        Assert.That(sut.GetLayoutDiagnostics(), Is.Empty);
+    }
+
+    [Test]
+    public void GetLayoutDiagnostics_WithExternalOrNullHyperlink_ShouldNotReportDiagnostic() {
+        SpreadsheetDocument sut = new(new FakeRenderer());
+        AddHyperlinkSheet(sut, "Main", new ExternalHyperlink("https://example.com"), null);
+
+        Assert.That(sut.GetLayoutDiagnostics(), Is.Empty);
+    }
+
+    [Test]
+    public void GetLayoutDiagnostics_WithTargetOnLaterSheet_ShouldNotReportDiagnostic() {
+        SpreadsheetDocument sut = new(new FakeRenderer());
+        AddHyperlinkSheet(sut, "Main", new WorkbookHyperlink("Later"));
+        AddHyperlinkSheet(sut, "Later");
+
+        Assert.That(sut.GetLayoutDiagnostics(), Is.Empty);
+    }
+
+    [Test]
+    public void GetLayoutDiagnostics_WhenHyperlinkGeneratorThrows_ShouldPropagateException() {
+        SpreadsheetDocument sut = new(new FakeRenderer());
+        sut.CreateSheet("Main").AddTemplate(new StubSheetTemplate(new TemplateLayout(
+            [
+                new Cell {
+                    Point = new Point(0, 0),
+                    HyperlinkGenerator = (_, _) => throw new InvalidOperationException("boom")
+                }
+            ],
+            1,
+            new Dictionary<int, double?>()
+        )));
+
+        Assert.Throws<InvalidOperationException>(() => sut.GetLayoutDiagnostics());
     }
 
     [Test]
@@ -1428,6 +1621,197 @@ internal class SpreadsheetDocumentTests {
         Assert.That(cell.GetCellStyle().BorderStyle, Is.EqualTo(expected));
     }
 
+    [Test]
+    public void FromJson_GridCellWithWorkbookHyperlink_ShouldCreateWorkbookHyperlink() {
+        Cell cell = ParseGridCell("""{ "SheetName": "dbo.Orders", "Cell": "B2", "Tooltip": "t" }""");
+
+        WorkbookHyperlink? hyperlink = cell.GetHyperlink() as WorkbookHyperlink;
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(hyperlink, Is.Not.Null);
+            Assert.That(hyperlink!.Reference, Is.EqualTo("'dbo.Orders'!B2"));
+            Assert.That(hyperlink.Tooltip, Is.EqualTo("t"));
+        }
+    }
+
+    [Test]
+    public void FromJson_GridCellWithExternalHyperlink_ShouldCreateExternalHyperlink() {
+        Cell cell = ParseGridCell("""{ "Url": "https://example.com", "Tooltip": null }""");
+
+        ExternalHyperlink? hyperlink = cell.GetHyperlink() as ExternalHyperlink;
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(hyperlink, Is.Not.Null);
+            Assert.That(hyperlink!.Url, Is.EqualTo("https://example.com"));
+            Assert.That(hyperlink.Tooltip, Is.Null);
+        }
+    }
+
+    [Test]
+    public void FromJson_GridCellWithoutCell_ShouldDefaultToA1() {
+        Cell cell = ParseGridCell("""{ "SheetName": "Main" }""");
+
+        Assert.That(((WorkbookHyperlink)cell.GetHyperlink()!).Reference, Is.EqualTo("'Main'!A1"));
+    }
+
+    [Test]
+    public void FromJson_GridCellWithDifferentPropertyCase_ShouldParse() {
+        Cell cell = ParseGridCell("""{ "sheetname": "Main", "CELL": "c3", "tooltip": "t" }""");
+
+        WorkbookHyperlink hyperlink = (WorkbookHyperlink)cell.GetHyperlink()!;
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(hyperlink.Reference, Is.EqualTo("'Main'!C3"));
+            Assert.That(hyperlink.Tooltip, Is.EqualTo("t"));
+        }
+    }
+
+    [Test]
+    public void FromJson_GridCellWithLowerCaseHyperlinkKey_ShouldParse() {
+        SpreadsheetManager.SetRenderer(() => new FakeRenderer());
+        string json = """
+            [ { "Templates": [ { "Type": "Grid", "Rows": [ { "Cells": [
+              { "Value": "A", "hyperlink": { "url": "https://example.com", "tooltip": "t" } }
+            ] } ] } ] } ]
+            """;
+
+        Cell cell = SpreadsheetDocument.FromJson(json).GetSheet(0).Templates[0].GetLayout().Cells[0];
+        ExternalHyperlink? hyperlink = cell.GetHyperlink() as ExternalHyperlink;
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(hyperlink, Is.Not.Null);
+            Assert.That(hyperlink!.Url, Is.EqualTo("https://example.com"));
+            Assert.That(hyperlink.Tooltip, Is.EqualTo("t"));
+        }
+    }
+
+    [Test]
+    public void FromJson_GridCellWithNullHyperlink_ShouldNotSetGenerator() {
+        Cell cell = ParseGridCell("null");
+
+        Assert.That(cell.HyperlinkGenerator, Is.Null);
+    }
+
+    [Test]
+    public void FromJson_GridCellWithoutHyperlinkProperty_ShouldNotSetGenerator() {
+        SpreadsheetManager.SetRenderer(() => new FakeRenderer());
+        string json = """[ { "Templates": [ { "Type": "Grid", "Rows": [ { "Cells": [ { "Value": "A" } ] } ] } ] } ]""";
+
+        Cell cell = SpreadsheetDocument.FromJson(json).GetSheet(0).Templates[0].GetLayout().Cells[0];
+
+        Assert.That(cell.HyperlinkGenerator, Is.Null);
+    }
+
+    [TestCase("""{ "Url": "javascript:alert(1)" }""", typeof(FormatException), "SE-JSON-003: $[0].Templates[0].Rows[0].Cells[0].Hyperlink.Url")]
+    [TestCase("""{ "Url": "https://a.com", "SheetName": "x" }""", typeof(InvalidOperationException), "SE-JSON-003:")]
+    [TestCase("{}", typeof(InvalidOperationException), "SE-JSON-003:")]
+    [TestCase("""{ "Url": "https://a.com", "Cell": "A1" }""", typeof(InvalidOperationException), "SE-JSON-003:")]
+    [TestCase("5", typeof(FormatException), "SE-JSON-001:")]
+    [TestCase("""{ "SheetName": "x", "Cell": "A0" }""", typeof(FormatException), "SE-JSON-003: $[0].Templates[0].Rows[0].Cells[0].Hyperlink.Cell")]
+    [TestCase("""{ "SheetName": "" }""", typeof(FormatException), "SE-JSON-003: $[0].Templates[0].Rows[0].Cells[0].Hyperlink.SheetName")]
+    [TestCase("""{ "Url": 1 }""", typeof(FormatException), "SE-JSON-001:")]
+    [TestCase("""{ "SheetName": "x", "Tooltip": 1 }""", typeof(FormatException), "SE-JSON-001:")]
+    public void FromJson_GridCellWithInvalidHyperlink_ShouldThrowWithDiagnosticCode(
+        string hyperlinkJson, Type expectedExceptionType, string expectedPrefix
+    ) {
+        Exception? exception = Assert.Catch(() => ParseGridCell(hyperlinkJson));
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(exception!.GetType(), Is.EqualTo(expectedExceptionType));
+            Assert.That(exception.Message, Does.StartWith(expectedPrefix));
+        }
+    }
+
+    [Test]
+    public void FromJson_RecordSetColumnWithHyperlink_ShouldSetFixedHyperlinkOnRecordCells() {
+        SpreadsheetManager.SetRenderer(() => new FakeRenderer());
+        string json = """
+            [ { "Templates": [ {
+              "Type": "RecordSet",
+              "Columns": [
+                { "HeaderText": "Name", "FieldKey": "Name", "Hyperlink": { "SheetName": "dbo.Orders", "Cell": "B2" } },
+                { "HeaderText": "Plain", "FieldKey": "Name" },
+                { "HeaderText": "Null", "FieldKey": "Name", "Hyperlink": null }
+              ],
+              "Records": [ { "Name": "a" }, { "Name": "b" } ]
+            } ] } ]
+            """;
+
+        IReadOnlyList<Cell> cells = SpreadsheetDocument.FromJson(json).GetSheet(0).Templates[0].GetLayout().Cells;
+        Cell[] linked = cells.Where(x => x.Point.X == 0 && x.Point.Y > 0).ToArray();
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(linked, Has.Length.EqualTo(2));
+            Assert.That(linked.Select(x => ((WorkbookHyperlink)x.GetHyperlink()!).Reference), Is.All.EqualTo("'dbo.Orders'!B2"));
+            Assert.That(cells.Where(x => x.Point.X > 0).Select(x => x.HyperlinkGenerator), Is.All.Null);
+        }
+    }
+
+    [Test]
+    public void FromJson_DataTableColumnWithHyperlink_ShouldSetFixedHyperlinkOnRecordCells() {
+        SpreadsheetManager.SetRenderer(() => new FakeRenderer());
+        string json = """
+            [ { "Templates": [ {
+              "Type": "DataTable",
+              "Columns": [
+                { "ColumnName": "Name", "Hyperlink": { "Url": "https://example.com", "Tooltip": "t" } },
+                { "ColumnName": "Other" }
+              ],
+              "Records": [ { "Name": "a", "Other": 1 }, { "Name": "b", "Other": 2 } ]
+            } ] } ]
+            """;
+
+        IReadOnlyList<Cell> cells = SpreadsheetDocument.FromJson(json).GetSheet(0).Templates[0].GetLayout().Cells;
+        Cell[] linked = cells.Where(x => x.Point.X == 0 && x.Point.Y > 0).ToArray();
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(linked, Has.Length.EqualTo(2));
+            Assert.That(linked.Select(x => ((ExternalHyperlink)x.GetHyperlink()!).Url), Is.All.EqualTo("https://example.com"));
+            Assert.That(cells.Where(x => x.Point.X == 1).Select(x => x.HyperlinkGenerator), Is.All.Null);
+        }
+    }
+
+    [TestCase("RecordSet", """{ "HeaderText": "H", "FieldKey": "Name", "Hyperlink": { "Url": "javascript:alert(1)" } }""", "$[0].Templates[0].Columns[0].Hyperlink.Url")]
+    [TestCase("DataTable", """{ "ColumnName": "Name", "Hyperlink": { "Url": "javascript:alert(1)" } }""", "$[0].Templates[0].Columns[0].Hyperlink.Url")]
+    public void FromJson_ColumnWithDisallowedScheme_ShouldThrowFormatException(
+        string templateType, string columnJson, string expectedPath
+    ) {
+        SpreadsheetManager.SetRenderer(() => new FakeRenderer());
+        string json = $$"""[ { "Templates": [ { "Type": "{{templateType}}", "Columns": [ {{columnJson}} ], "Records": [] } ] } ]""";
+
+        FormatException? exception = Assert.Throws<FormatException>(() => SpreadsheetDocument.FromJson(json));
+
+        Assert.That(exception!.Message, Does.StartWith($"SE-JSON-003: {expectedPath}"));
+    }
+
+    private static Cell ParseGridCell(string hyperlinkJson) {
+        SpreadsheetManager.SetRenderer(() => new FakeRenderer());
+        string json = $$"""
+            [ { "Templates": [ { "Type": "Grid", "Rows": [ { "Cells": [
+              { "Value": "A", "Hyperlink": {{hyperlinkJson}} }
+            ] } ] } ] } ]
+            """;
+
+        return SpreadsheetDocument.FromJson(json).GetSheet(0).Templates[0].GetLayout().Cells[0];
+    }
+
+    private static void AddHyperlinkSheet(SpreadsheetDocument document, string sheetName, params CellHyperlink?[] hyperlinks) {
+        List<Cell> cells = [];
+
+        for (int i = 0; i < hyperlinks.Length; i++) {
+            CellHyperlink? hyperlink = hyperlinks[i];
+            cells.Add(new Cell {
+                Point = new Point(0, i),
+                ValueGenerator = (_, _) => "link",
+                HyperlinkGenerator = (_, _) => hyperlink
+            });
+        }
+
+        document.CreateSheet(sheetName).AddTemplate(new StubSheetTemplate(
+            new TemplateLayout(cells, hyperlinks.Length, new Dictionary<int, double?>())
+        ));
+    }
+
     private static SpreadsheetDocument CreateDocumentWithEmptySheet(ISpreadsheetRenderer renderer) {
         SpreadsheetDocument document = new(renderer);
         document.CreateSheet("Sheet1").AddTemplate(new StubSheetTemplate(new TemplateLayout([], 0, new Dictionary<int, double?>())));
@@ -1519,6 +1903,7 @@ internal class SpreadsheetDocumentTests {
                     Size = new Size(2, 1),
                     FormulaGenerator = (_, _) => "SUM(A1:A2)",
                     DataValidationGenerator = (_, _) => new DataValidation(),
+                    HyperlinkGenerator = (_, _) => new WorkbookHyperlink("Second"),
                     CellStyleGenerator = (_, _) => CellStyle.Empty
                 }
             ],

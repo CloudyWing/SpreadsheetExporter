@@ -26,9 +26,17 @@ internal static class SheetLayoutValidator {
         List<LayoutDiagnostic> diagnostics = [];
         Dictionary<string, int> sheetNameIndexes = new(StringComparer.OrdinalIgnoreCase);
 
+        // 活頁簿內連結的目標可能是尚未處理的後續工作表，因此先收集全部工作表名稱
+        HashSet<string> allSheetNames = new(StringComparer.OrdinalIgnoreCase);
+        foreach (SheetDefinition sheet in sheets) {
+            if (!string.IsNullOrEmpty(sheet.SheetName)) {
+                allSheetNames.Add(sheet.SheetName);
+            }
+        }
+
         for (int sheetIndex = 0; sheetIndex < sheets.Count; sheetIndex++) {
             AppendSheetDiagnostics(
-                diagnostics, sheetNameIndexes, sheets[sheetIndex], sheetIndex, templateLayouts?[sheetIndex]
+                diagnostics, sheetNameIndexes, allSheetNames, sheets[sheetIndex], sheetIndex, templateLayouts?[sheetIndex]
             );
         }
 
@@ -38,11 +46,13 @@ internal static class SheetLayoutValidator {
     private static void AppendSheetDiagnostics(
         List<LayoutDiagnostic> diagnostics,
         Dictionary<string, int> sheetNameIndexes,
+        HashSet<string> allSheetNames,
         SheetDefinition sheet,
         int sheetIndex,
         IReadOnlyList<TemplateLayout>? templateLayouts
     ) {
         Dictionary<Point, OccupiedCell> occupiedPoints = [];
+        HashSet<string> reportedTargets = new(StringComparer.OrdinalIgnoreCase);
         int rowOffset = 0;
 
         AppendSheetNameDiagnostics(diagnostics, sheetNameIndexes, sheet, sheetIndex);
@@ -55,7 +65,9 @@ internal static class SheetLayoutValidator {
             CellSource source = CreateSource(sheet, sheetIndex, templateIndex, template);
 
             AppendRowHeightDiagnostics(diagnostics, layout, rowOffset, source);
-            AppendCellDiagnostics(diagnostics, occupiedPoints, layout, rowOffset, source);
+            AppendCellDiagnostics(
+                diagnostics, occupiedPoints, allSheetNames, reportedTargets, layout, rowOffset, source
+            );
 
             rowOffset += layout.RowSpan;
         }
@@ -173,6 +185,8 @@ internal static class SheetLayoutValidator {
     private static void AppendCellDiagnostics(
         List<LayoutDiagnostic> diagnostics,
         Dictionary<Point, OccupiedCell> occupiedPoints,
+        HashSet<string> allSheetNames,
+        HashSet<string> reportedTargets,
         TemplateLayout layout,
         int rowOffset,
         CellSource source
@@ -180,6 +194,7 @@ internal static class SheetLayoutValidator {
         foreach (Cell cell in layout.Cells) {
             CellRange range = new(cell.Point.X, cell.Point.Y + rowOffset, cell.Size.Width, cell.Size.Height);
             AppendCellValueFormulaDiagnostics(diagnostics, cell, range, source);
+            AppendCellHyperlinkDiagnostics(diagnostics, allSheetNames, reportedTargets, cell, range, source);
 
             if (!range.IsValid) {
                 diagnostics.Add(new LayoutDiagnostic(
@@ -219,6 +234,35 @@ internal static class SheetLayoutValidator {
                 source
             ));
         }
+    }
+
+    private static void AppendCellHyperlinkDiagnostics(
+        List<LayoutDiagnostic> diagnostics,
+        HashSet<string> allSheetNames,
+        HashSet<string> reportedTargets,
+        Cell cell,
+        CellRange range,
+        CellSource source
+    ) {
+        if (cell.HyperlinkGenerator is null) {
+            return;
+        }
+
+        // 以絕對座標呼叫 generator，與 render 時 TemplateLayout 平移後的座標一致，不使用 cell.GetHyperlink()
+        if (cell.HyperlinkGenerator(range.Column, range.Row) is not WorkbookHyperlink hyperlink
+            || allSheetNames.Contains(hyperlink.SheetName)
+            || !reportedTargets.Add(hyperlink.SheetName)
+        ) {
+            return;
+        }
+
+        diagnostics.Add(new LayoutDiagnostic(
+            LayoutDiagnosticCodes.HyperlinkTargetSheetNotFound,
+            $"Hyperlink target sheet '{hyperlink.SheetName}' referenced from sheet '{source.SheetName}' "
+            + "does not exist in the document. Sheet names are compared case-insensitively.",
+            range,
+            source
+        ));
     }
 
     private static OccupiedCell? FindOverlappingCell(
