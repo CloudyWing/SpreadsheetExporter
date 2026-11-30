@@ -34,6 +34,7 @@ internal sealed class ExcelRendererTests {
             Assert.That(capabilities.SupportsMergedCells, Is.True);
             Assert.That(capabilities.SupportsFormulas, Is.True);
             Assert.That(capabilities.SupportsDataValidation, Is.True);
+            Assert.That(capabilities.SupportsHyperlinks, Is.True);
             Assert.That(capabilities.SupportsFreezePanes, Is.True);
             Assert.That(capabilities.SupportsAutoFilter, Is.True);
             Assert.That(capabilities.SupportsMultipleSheets, Is.True);
