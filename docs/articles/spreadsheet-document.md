@@ -121,6 +121,7 @@ try {
 - 欄寬與列高是否使用有效值。
 - 工作表名稱是否符合 Excel 規則（`SE-LAYOUT-005`）：不可空白、最多 31 個字元、不可包含 `[ ] : * ? / \`，也不可以單引號開頭或結尾。
 - 工作表名稱是否重複（`SE-LAYOUT-006`），比對時不分大小寫。
+- 活頁簿內超連結的目標工作表是否存在於同一份文件（`SE-LAYOUT-007`），比對時不分大小寫。同一張來源工作表對同一個不存在的目標只回報一次。
 
 診斷代碼定義於 `LayoutDiagnosticCodes`：
 
@@ -132,9 +133,12 @@ try {
 | `SE-LAYOUT-004` | `InvalidDimension` | 欄寬或列高無效 |
 | `SE-LAYOUT-005` | `InvalidSheetName` | 工作表名稱不符合 Excel 規則 |
 | `SE-LAYOUT-006` | `DuplicateSheetName` | 工作表名稱重複（不分大小寫） |
+| `SE-LAYOUT-007` | `HyperlinkTargetSheetNotFound` | 活頁簿內超連結的目標工作表不存在（不分大小寫） |
 | `SE-RENDERER-001` | `UnsupportedRendererCapability` | renderer 不支援文件使用的功能，由 `GetRendererCapabilityDiagnostics()` 回報 |
 
 `CreateSheet` 只會在建立時避開重複名稱；透過 `SheetName` 或 `SetSheetName` 改名時不會檢查，以便依任意順序調換名稱，請在匯出前以診斷 API 確認。
+
+檢查超連結目標時會呼叫儲存格的超連結 generator，因此版面驗證與輸出各會呼叫一次，generator 須無副作用且每次回傳相同結果。未呼叫診斷 API 就直接 `Export()` 時，指向不存在工作表的連結仍會寫入檔案。
 
 `Export()` 不會自動呼叫 `ValidateLayout()`，因此既有匯出流程維持原本行為。需要 render 前驗證時，由呼叫端明確呼叫診斷 API，或改用 `Export(ExportOptions)`：
 
@@ -362,6 +366,7 @@ JSON Schema 可參考 [`spreadsheet-exporter.schema.json`](../schemas/spreadshee
 | `Rows[].Cells[].StyleName` | `string` | named style 名稱 |
 | `Rows[].Cells[].Style` | `object` | 儲存格樣式 |
 | `Rows[].Cells[].DataValidation` | `object` | 儲存格資料驗證 |
+| `Rows[].Cells[].Hyperlink` | `object` | 儲存格超連結 |
 
 `Grid` 的 `Value` 與 `Formula` 只能擇一設定。
 
@@ -388,6 +393,7 @@ JSON Schema 可參考 [`spreadsheet-exporter.schema.json`](../schemas/spreadshee
 | `Value` | `any` | 固定值 |
 | `Formula` | `string` | 固定公式 |
 | `DataValidation` | `object` | 資料儲存格驗證 |
+| `Hyperlink` | `object` | 資料儲存格超連結 |
 | `Children` | `array` | 子欄位，建立多層標題 |
 
 `RecordSet` 欄位的 `FieldKey`、`Value`、`Formula` 只能擇一設定。
@@ -424,6 +430,7 @@ JSON Schema 可參考 [`spreadsheet-exporter.schema.json`](../schemas/spreadshee
 | `Value` | `any` | 固定值 |
 | `Formula` | `string` / `null` | 固定公式 |
 | `DataValidation` | `object` | 資料儲存格驗證 |
+| `Hyperlink` | `object` | 資料儲存格超連結 |
 
 `DataTable` 欄位的 `Value` 與 `Formula` 只能擇一設定。
 
@@ -462,6 +469,56 @@ JSON Schema 可參考 [`spreadsheet-exporter.schema.json`](../schemas/spreadshee
 未設定 `ValidationType` 時，使用 `DataValidation` 的預設驗證類型 `List`。
 
 清單驗證的項目會以逗號串接成 Excel 字串常值。項目中的雙引號會自動跳脫；Excel 無法跳脫逗號，含逗號的項目會被拆成多個選項。ClosedXML renderer 的清單來源（含前後雙引號）上限為 255 個字元，超過時拋出 `ArgumentOutOfRangeException`。
+
+### Hyperlink 支援欄位
+
+`Grid` 的 `Rows[].Cells[].Hyperlink`、`RecordSet` 的 `Columns[].Hyperlink` 與 `DataTable` 的 `Columns[].Hyperlink` 使用相同欄位。值為 `null` 或省略時，該儲存格沒有連結。
+
+| 欄位 | 型別 | 說明 |
+| --- | --- | --- |
+| `Url` | `string` | 外部網址，只接受 `http`、`https` 與 `mailto` 的絕對網址，scheme 不分大小寫 |
+| `SheetName` | `string` | 同一活頁簿內的目標工作表名稱，不需自行加單引號 |
+| `Cell` | `string` | 目標儲存格位置，例如 `B2` 或 `A1:C3`，預設為 `A1`，只能與 `SheetName` 搭配 |
+| `Tooltip` | `string` / `null` | 滑鼠移到儲存格時顯示的提示文字 |
+
+`Url` 與 `SheetName` 必須擇一設定，兩者同時設定或都未設定時，解析會失敗並回報 `SE-JSON-003`。`RecordSet` 與 `DataTable` 欄位的連結目標固定，同一欄的每筆記錄使用相同連結。需要依每筆記錄決定目標時，請改用程式碼 API。
+
+連結外觀不會自動套用，需要藍字與底線時，請以 `Style` 或 `FieldStyle` 指定，也可用 `StyleName`（Grid 儲存格）或 `FieldStyleName`（RecordSet 與 DataTable 欄位）引用事先宣告的 named style。
+
+```json
+[
+  {
+    "SheetName": "Main",
+    "Templates": [
+      {
+        "Type": "Grid",
+        "Rows": [
+          {
+            "Cells": [
+              {
+                "Value": "官方網站",
+                "Style": { "Font": { "Color": "#0563C1", "Style": "Underline" } },
+                "Hyperlink": { "Url": "https://example.com", "Tooltip": "開啟官方網站" }
+              },
+              {
+                "Value": "前往訂單明細",
+                "Hyperlink": { "SheetName": "dbo.Orders", "Cell": "B2" }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  { "SheetName": "dbo.Orders", "Templates": [] }
+]
+```
+
+`Hyperlink` 為 `null` 時視為沒有連結，`Tooltip` 為 `null` 時視為沒有提示文字。`Hyperlink` 不是物件也不是 `null`，或其中的屬性不是字串時，解析會回報 `SE-JSON-001`。連結內容不合法時，解析會回報 `SE-JSON-003` 與出錯位置的 JSON path。屬性值不合法時，path 指到該屬性；`Url` 與 `SheetName` 的設定組合不合法時，path 指到 `Hyperlink`。下例為不允許的 scheme：
+
+```text
+SE-JSON-003: $[0].Templates[0].Rows[0].Cells[0].Hyperlink.Url The url scheme 'javascript' is not allowed. Allowed schemes: http, https, mailto.
+```
 
 ### Style 與 Font 支援欄位
 
