@@ -70,4 +70,15 @@ public class DataTableColumn {
     /// The field data validation generator.
     /// </value>
     public Func<object?, DataValidation?>? FieldDataValidationGenerator { get; set; }
+
+    /// <summary>
+    /// Gets or sets the field hyperlink generator that receives the data row context.
+    /// </summary>
+    /// <value>
+    /// The field hyperlink generator, or <see langword="null"/> for no hyperlink. The context provides the cell value
+    /// and the whole data row, so the target can depend on the value or on other columns of the same row.
+    /// Return <see langword="null"/> for a row without a hyperlink. The generator may be invoked more than once
+    /// for the same cell, so it must have no side effects and return a stable result.
+    /// </value>
+    public Func<DataRowContext, CellHyperlink?>? FieldHyperlinkGenerator { get; set; }
 }

@@ -145,6 +145,12 @@ public class DataTableTemplate(System.Data.DataTable dataTable) : ISheetTemplate
                         column.FieldDataValidationGenerator.Invoke(value);
                 }
 
+                if (column.FieldHyperlinkGenerator is not null) {
+                    cell.HyperlinkGenerator = (cellIndex, rowIdx) => column.FieldHyperlinkGenerator.Invoke(
+                        new DataRowContext(cellIndex, rowIdx, dataRowIndex, row, dataColumn.ColumnName, value)
+                    );
+                }
+
                 yield return cell;
             }
             rowIndex++;

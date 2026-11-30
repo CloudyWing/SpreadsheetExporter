@@ -71,3 +71,5 @@ CloudyWing.SpreadsheetExporter.Config.CellStyleConfiguration.HyperlinkStyle.get 
 CloudyWing.SpreadsheetExporter.Config.CellStyleConfiguration.HyperlinkStyle.init -> void
 const CloudyWing.SpreadsheetExporter.LayoutDiagnosticCodes.HyperlinkTargetSheetNotFound = "SE-LAYOUT-007" -> string!
 CloudyWing.SpreadsheetExporter.Templates.RecordSet.RecordSetColumnCollection<T>.ColumnGeneratorConfigurator<TRecord, TContext>.UseHyperlink(System.Func<TContext!, CloudyWing.SpreadsheetExporter.CellHyperlink?>! hyperlinkGenerator) -> void
+CloudyWing.SpreadsheetExporter.Templates.DataTable.DataTableColumn.FieldHyperlinkGenerator.get -> System.Func<CloudyWing.SpreadsheetExporter.Templates.DataTable.DataRowContext!, CloudyWing.SpreadsheetExporter.CellHyperlink?>?
+CloudyWing.SpreadsheetExporter.Templates.DataTable.DataTableColumn.FieldHyperlinkGenerator.set -> void
