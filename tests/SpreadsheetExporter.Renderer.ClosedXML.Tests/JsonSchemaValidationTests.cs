@@ -117,6 +117,126 @@ internal sealed class JsonSchemaValidationTests {
         Assert.That(results.IsValid, Is.True, CreateFailureMessage(results));
     }
 
+    [Test]
+    public void SpreadsheetExporterSchema_HyperlinkDefinitions_ShouldBeDeclaredForAllTemplates() {
+        using JsonDocument schemaDocument = JsonDocument.Parse(File.ReadAllText(SchemaPath));
+        JsonElement defs = schemaDocument.RootElement.GetProperty("$defs");
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(defs.TryGetProperty("hyperlink", out _), Is.True);
+            Assert.That(defs.TryGetProperty("hyperlinkOrNull", out _), Is.True);
+
+            foreach (string name in new[] { "gridCell", "recordSetColumn", "dataTableColumn" }) {
+                JsonElement property = defs.GetProperty(name).GetProperty("properties").GetProperty("Hyperlink");
+
+                Assert.That(property.GetProperty("$ref").GetString(), Is.EqualTo("#/$defs/hyperlinkOrNull"), name);
+            }
+        }
+    }
+
+    [TestCase("""{ "Url": "https://a.com" }""")]
+    [TestCase("""{ "Url": "HTTP://a.com/x?y=1", "Tooltip": "t" }""")]
+    [TestCase("""{ "Url": "mailto:a@b.com" }""")]
+    [TestCase("""{ "SheetName": "dbo.Orders" }""")]
+    [TestCase("""{ "SheetName": "O'Brien", "Cell": "B2", "Tooltip": null }""")]
+    [TestCase("""{ "SheetName": "Main", "Cell": "$A$1:C3" }""")]
+    [TestCase("""{ "SheetName": "Main", "Cell": "A01" }""")]
+    [TestCase("""{ "url": "https://a.com" }""")]
+    [TestCase("""{ "URL": "https://a.com", "TOOLTIP": "t" }""")]
+    [TestCase("""{ "sheetname": "dbo.Orders", "CELL": "B2" }""")]
+    [TestCase("""{ "SHEETNAME": "dbo.Orders", "cell": "$A$1:C3", "tooltip": null }""")]
+    [TestCase("null")]
+    public void SpreadsheetExporterSchema_ValidHyperlink_ShouldBeValidForAllTemplates(string hyperlinkJson) {
+        foreach (string json in CreateHyperlinkWorkbooks(hyperlinkJson)) {
+            JsonSchema schema = LoadSchema();
+            using JsonDocument template = JsonDocument.Parse(json);
+
+            EvaluationResults results = schema.Evaluate(template.RootElement, EvaluationOptions);
+
+            Assert.That(results.IsValid, Is.True, CreateFailureMessage(results));
+        }
+    }
+
+    [TestCase("5")]
+    [TestCase("""{ "Url": "javascript:alert(1)" }""")]
+    [TestCase("""{ "Url": "ftp://a.com" }""")]
+    [TestCase("""{ "Url": "https://a.com", "SheetName": "x" }""")]
+    [TestCase("""{ "Url": "https://a.com", "Cell": "A1" }""")]
+    [TestCase("{}")]
+    [TestCase("""{ "Url": 1 }""")]
+    [TestCase("""{ "SheetName": "x", "Cell": "A0" }""")]
+    [TestCase("""{ "SheetName": "x", "Cell": "A1:B0" }""")]
+    [TestCase("""{ "SheetName": "" }""")]
+    [TestCase("""{ "Tooltip": "t" }""")]
+    [TestCase("""{ "Url": "https://a.com", "sheetname": "x" }""")]
+    [TestCase("""{ "url": "https://a.com", "SheetName": "x" }""")]
+    [TestCase("""{ "url": "https://a.com", "cell": "B2" }""")]
+    [TestCase("""{ "tooltip": "t" }""")]
+    [TestCase("""{ "sheetname": "x", "url": "https://a.com" }""")]
+    [TestCase("""{ "url": "javascript:alert(1)" }""")]
+    [TestCase("""{ "URL": 1 }""")]
+    [TestCase("""{ "sheetname": "x", "cell": "A0" }""")]
+    [TestCase("""{ "sheetname": "" }""")]
+    public void SpreadsheetExporterSchema_InvalidHyperlink_ShouldFailForAllTemplates(string hyperlinkJson) {
+        foreach (string json in CreateHyperlinkWorkbooks(hyperlinkJson)) {
+            JsonSchema schema = LoadSchema();
+            using JsonDocument template = JsonDocument.Parse(json);
+
+            EvaluationResults results = schema.Evaluate(template.RootElement, EvaluationOptions);
+
+            Assert.That(results.IsValid, Is.False, json);
+        }
+    }
+
+    [TestCase("hyperlink", """{ "Url": "https://a.com" }""")]
+    [TestCase("HYPERLINK", """{ "url": "https://a.com", "Tooltip": "t" }""")]
+    [TestCase("hyperlink", """{ "sheetname": "dbo.Orders", "CELL": "B2" }""")]
+    [TestCase("hyperlink", "null")]
+    public void SpreadsheetExporterSchema_ValidHyperlinkWithAnyCaseKey_ShouldBeValidForAllTemplates(
+        string propertyName, string hyperlinkJson
+    ) {
+        foreach (string json in CreateHyperlinkWorkbooks(hyperlinkJson, propertyName)) {
+            JsonSchema schema = LoadSchema();
+            using JsonDocument template = JsonDocument.Parse(json);
+
+            EvaluationResults results = schema.Evaluate(template.RootElement, EvaluationOptions);
+
+            Assert.That(results.IsValid, Is.True, CreateFailureMessage(results));
+        }
+    }
+
+    [TestCase("hyperlink", "5")]
+    [TestCase("HYPERLINK", "5")]
+    [TestCase("hyperlink", """{ "url": "javascript:alert(1)" }""")]
+    [TestCase("hyperlink", """{ "Url": "https://a.com", "sheetname": "x" }""")]
+    [TestCase("hyperlink", "{}")]
+    public void SpreadsheetExporterSchema_InvalidHyperlinkWithAnyCaseKey_ShouldFailForAllTemplates(
+        string propertyName, string hyperlinkJson
+    ) {
+        foreach (string json in CreateHyperlinkWorkbooks(hyperlinkJson, propertyName)) {
+            JsonSchema schema = LoadSchema();
+            using JsonDocument template = JsonDocument.Parse(json);
+
+            EvaluationResults results = schema.Evaluate(template.RootElement, EvaluationOptions);
+
+            Assert.That(results.IsValid, Is.False, json);
+        }
+    }
+
+    private static IEnumerable<string> CreateHyperlinkWorkbooks(
+        string hyperlinkJson, string propertyName = "Hyperlink"
+    ) {
+        yield return $$"""
+            [ { "Templates": [ { "Type": "Grid", "Rows": [ { "Cells": [ { "Value": "A", "{{propertyName}}": {{hyperlinkJson}} } ] } ] } ] } ]
+            """;
+        yield return $$"""
+            [ { "Templates": [ { "Type": "RecordSet", "Columns": [ { "HeaderText": "H", "FieldKey": "A", "{{propertyName}}": {{hyperlinkJson}} } ] } ] } ]
+            """;
+        yield return $$"""
+            [ { "Templates": [ { "Type": "DataTable", "Columns": [ { "ColumnName": "A", "{{propertyName}}": {{hyperlinkJson}} } ] } ] } ]
+            """;
+    }
+
     private static JsonSchema LoadSchema() {
         return Schema.Value;
     }

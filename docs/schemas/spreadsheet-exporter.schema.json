@@ -303,6 +303,11 @@
           "Formula"
         ]
       },
+      "patternProperties": {
+        "^[Hh][Yy][Pp][Ee][Rr][Ll][Ii][Nn][Kk]$": {
+          "$ref": "#/$defs/hyperlinkOrNull"
+        }
+      },
       "properties": {
         "Value": {
           "$ref": "#/$defs/jsonValue"
@@ -324,6 +329,9 @@
         },
         "DataValidation": {
           "$ref": "#/$defs/dataValidationOrNull"
+        },
+        "Hyperlink": {
+          "$ref": "#/$defs/hyperlinkOrNull"
         }
       }
     },
@@ -398,6 +406,11 @@
           }
         }
       ],
+      "patternProperties": {
+        "^[Hh][Yy][Pp][Ee][Rr][Ll][Ii][Nn][Kk]$": {
+          "$ref": "#/$defs/hyperlinkOrNull"
+        }
+      },
       "properties": {
         "HeaderText": {
           "type": "string"
@@ -425,6 +438,9 @@
         },
         "DataValidation": {
           "$ref": "#/$defs/dataValidationOrNull"
+        },
+        "Hyperlink": {
+          "$ref": "#/$defs/hyperlinkOrNull"
         },
         "Children": {
           "type": "array",
@@ -488,6 +504,11 @@
           "Formula"
         ]
       },
+      "patternProperties": {
+        "^[Hh][Yy][Pp][Ee][Rr][Ll][Ii][Nn][Kk]$": {
+          "$ref": "#/$defs/hyperlinkOrNull"
+        }
+      },
       "properties": {
         "ColumnName": {
           "type": "string"
@@ -515,6 +536,9 @@
         },
         "DataValidation": {
           "$ref": "#/$defs/dataValidationOrNull"
+        },
+        "Hyperlink": {
+          "$ref": "#/$defs/hyperlinkOrNull"
         }
       }
     },
@@ -746,6 +770,118 @@
           "$ref": "#/$defs/booleanLike"
         }
       }
+    },
+    "hyperlinkOrNull": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/hyperlink"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "hyperlinkUrl": {
+      "type": "string",
+      "pattern": "^(?:[hH][tT][tT][pP][sS]?://[^\\s/?#]+|[mM][aA][iI][lL][tT][oO]:\\S+)"
+    },
+    "hyperlinkSheetName": {
+      "type": "string",
+      "minLength": 1
+    },
+    "hyperlinkCell": {
+      "type": "string",
+      "pattern": "^\\$?[A-Za-z]{1,3}\\$?(?=[0-9]*[1-9])[0-9]{1,7}(:\\$?[A-Za-z]{1,3}\\$?(?=[0-9]*[1-9])[0-9]{1,7})?$"
+    },
+    "hyperlinkHasUrl": {
+      "not": {
+        "propertyNames": {
+          "not": {
+            "pattern": "^[Uu][Rr][Ll]$"
+          }
+        }
+      }
+    },
+    "hyperlinkHasSheetName": {
+      "not": {
+        "propertyNames": {
+          "not": {
+            "pattern": "^[Ss][Hh][Ee][Ee][Tt][Nn][Aa][Mm][Ee]$"
+          }
+        }
+      }
+    },
+    "hyperlinkHasCell": {
+      "not": {
+        "propertyNames": {
+          "not": {
+            "pattern": "^[Cc][Ee][Ll][Ll]$"
+          }
+        }
+      }
+    },
+    "hyperlink": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "Url": {
+          "$ref": "#/$defs/hyperlinkUrl"
+        },
+        "SheetName": {
+          "$ref": "#/$defs/hyperlinkSheetName"
+        },
+        "Cell": {
+          "$ref": "#/$defs/hyperlinkCell"
+        },
+        "Tooltip": {
+          "$ref": "#/$defs/stringOrNull"
+        }
+      },
+      "patternProperties": {
+        "^[Uu][Rr][Ll]$": {
+          "$ref": "#/$defs/hyperlinkUrl"
+        },
+        "^[Ss][Hh][Ee][Ee][Tt][Nn][Aa][Mm][Ee]$": {
+          "$ref": "#/$defs/hyperlinkSheetName"
+        },
+        "^[Cc][Ee][Ll][Ll]$": {
+          "$ref": "#/$defs/hyperlinkCell"
+        },
+        "^[Tt][Oo][Oo][Ll][Tt][Ii][Pp]$": {
+          "$ref": "#/$defs/stringOrNull"
+        }
+      },
+      "oneOf": [
+        {
+          "allOf": [
+            {
+              "$ref": "#/$defs/hyperlinkHasUrl"
+            },
+            {
+              "not": {
+                "$ref": "#/$defs/hyperlinkHasSheetName"
+              }
+            },
+            {
+              "not": {
+                "$ref": "#/$defs/hyperlinkHasCell"
+              }
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "$ref": "#/$defs/hyperlinkHasSheetName"
+            },
+            {
+              "not": {
+                "$ref": "#/$defs/hyperlinkHasUrl"
+              }
+            }
+          ]
+        }
+      ]
     }
   }
 }

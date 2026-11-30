@@ -93,6 +93,9 @@ public class GridTemplateJsonParser : ITemplateJsonParserWithContext {
         )
             ? JsonDataValidationParser.Parse(dataValidationElement, cellContext.Property("DataValidation"))
             : null;
+        CellHyperlink? hyperlink = cellElement.TryGetPropertyIgnoreCase("Hyperlink", out JsonElement hyperlinkElement)
+            ? JsonHyperlinkParser.Parse(hyperlinkElement, cellContext.Property("Hyperlink"))
+            : null;
 
         template.CreateCell(
             cell => {
@@ -108,6 +111,10 @@ public class GridTemplateJsonParser : ITemplateJsonParserWithContext {
 
                 if (dataValidation is not null) {
                     cell.DataValidationGenerator = (cellIndex, rowIndex) => dataValidation;
+                }
+
+                if (hyperlink is not null) {
+                    cell.HyperlinkGenerator = (cellIndex, rowIndex) => hyperlink;
                 }
             },
             columnSpan,

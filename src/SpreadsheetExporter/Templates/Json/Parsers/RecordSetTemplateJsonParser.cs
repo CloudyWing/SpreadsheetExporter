@@ -118,6 +118,13 @@ public class RecordSetTemplateJsonParser : ITemplateJsonParserWithContext {
             column.FieldDataValidationGenerator = context => dataValidation;
         }
 
+        CellHyperlink? hyperlink = columnElement.TryGetPropertyIgnoreCase("Hyperlink", out JsonElement hyperlinkElement)
+            ? JsonHyperlinkParser.Parse(hyperlinkElement, columnContext.Property("Hyperlink"))
+            : null;
+        if (hyperlink is not null) {
+            column.FieldHyperlinkGenerator = context => hyperlink;
+        }
+
         bool hasFieldKey = columnElement.TryGetPropertyIgnoreCase("FieldKey", out JsonElement fieldKeyElement);
         bool hasFormula = columnElement.TryGetPropertyIgnoreCase("Formula", out JsonElement formulaElement);
         bool hasValue = columnElement.TryGetPropertyIgnoreCase("Value", out JsonElement valueElement);
