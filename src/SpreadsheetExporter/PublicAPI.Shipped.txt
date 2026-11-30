@@ -3,6 +3,14 @@ abstract CloudyWing.SpreadsheetExporter.Templates.RecordSet.RecordSetColumnBase<
 abstract CloudyWing.SpreadsheetExporter.Templates.RecordSet.RecordSetColumnBase<T>.GetFieldFormula(CloudyWing.SpreadsheetExporter.Templates.RecordSet.RecordContext<T>! context) -> string?
 abstract CloudyWing.SpreadsheetExporter.Templates.RecordSet.RecordSetColumnBase<T>.GetFieldStyle(CloudyWing.SpreadsheetExporter.Templates.RecordSet.RecordContext<T>! context) -> CloudyWing.SpreadsheetExporter.CellStyle
 abstract CloudyWing.SpreadsheetExporter.Templates.RecordSet.RecordSetColumnBase<T>.GetFieldValue(CloudyWing.SpreadsheetExporter.Templates.RecordSet.RecordContext<T>! context) -> object?
+CloudyWing.SpreadsheetExporter.BorderLineStyle
+CloudyWing.SpreadsheetExporter.BorderLineStyle.Dashed = 4 -> CloudyWing.SpreadsheetExporter.BorderLineStyle
+CloudyWing.SpreadsheetExporter.BorderLineStyle.Dotted = 5 -> CloudyWing.SpreadsheetExporter.BorderLineStyle
+CloudyWing.SpreadsheetExporter.BorderLineStyle.Double = 6 -> CloudyWing.SpreadsheetExporter.BorderLineStyle
+CloudyWing.SpreadsheetExporter.BorderLineStyle.Medium = 2 -> CloudyWing.SpreadsheetExporter.BorderLineStyle
+CloudyWing.SpreadsheetExporter.BorderLineStyle.None = 0 -> CloudyWing.SpreadsheetExporter.BorderLineStyle
+CloudyWing.SpreadsheetExporter.BorderLineStyle.Thick = 3 -> CloudyWing.SpreadsheetExporter.BorderLineStyle
+CloudyWing.SpreadsheetExporter.BorderLineStyle.Thin = 1 -> CloudyWing.SpreadsheetExporter.BorderLineStyle
 CloudyWing.SpreadsheetExporter.Cell
 CloudyWing.SpreadsheetExporter.Cell.Cell() -> void
 CloudyWing.SpreadsheetExporter.Cell.CellStyleGenerator.get -> CloudyWing.SpreadsheetExporter.CellGenerator<CloudyWing.SpreadsheetExporter.CellStyle>?
@@ -71,6 +79,8 @@ CloudyWing.SpreadsheetExporter.CellSource.TemplateType.init -> void
 CloudyWing.SpreadsheetExporter.CellStyle
 CloudyWing.SpreadsheetExporter.CellStyle.BackgroundColor.get -> System.Drawing.Color
 CloudyWing.SpreadsheetExporter.CellStyle.BackgroundColor.set -> void
+CloudyWing.SpreadsheetExporter.CellStyle.BorderStyle.get -> CloudyWing.SpreadsheetExporter.BorderLineStyle
+CloudyWing.SpreadsheetExporter.CellStyle.BorderStyle.init -> void
 CloudyWing.SpreadsheetExporter.CellStyle.CellStyle() -> void
 CloudyWing.SpreadsheetExporter.CellStyle.CellStyle(CloudyWing.SpreadsheetExporter.HorizontalAlignment HorizontalAlignment = CloudyWing.SpreadsheetExporter.HorizontalAlignment.General, CloudyWing.SpreadsheetExporter.VerticalAlignment VerticalAlignment = CloudyWing.SpreadsheetExporter.VerticalAlignment.Top, bool HasBorder = false, bool WrapText = false, System.Drawing.Color BackgroundColor = default(System.Drawing.Color), CloudyWing.SpreadsheetExporter.CellFont Font = default(CloudyWing.SpreadsheetExporter.CellFont), string? DataFormat = null, bool IsLocked = false) -> void
 CloudyWing.SpreadsheetExporter.CellStyle.DataFormat.get -> string?
@@ -155,6 +165,14 @@ CloudyWing.SpreadsheetExporter.Exceptions.SpreadsheetLayoutException
 CloudyWing.SpreadsheetExporter.Exceptions.SpreadsheetLayoutException.Diagnostics.get -> System.Collections.Generic.IReadOnlyList<CloudyWing.SpreadsheetExporter.LayoutDiagnostic!>!
 CloudyWing.SpreadsheetExporter.Exceptions.SpreadsheetLayoutException.SpreadsheetLayoutException(string! message, System.Collections.Generic.IEnumerable<CloudyWing.SpreadsheetExporter.LayoutDiagnostic!>! diagnostics) -> void
 CloudyWing.SpreadsheetExporter.Exceptions.SpreadsheetLayoutException.SpreadsheetLayoutException(System.Collections.Generic.IEnumerable<CloudyWing.SpreadsheetExporter.LayoutDiagnostic!>! diagnostics) -> void
+CloudyWing.SpreadsheetExporter.ExportOptions
+CloudyWing.SpreadsheetExporter.ExportOptions.<Clone>$() -> CloudyWing.SpreadsheetExporter.ExportOptions!
+CloudyWing.SpreadsheetExporter.ExportOptions.Equals(CloudyWing.SpreadsheetExporter.ExportOptions? other) -> bool
+CloudyWing.SpreadsheetExporter.ExportOptions.ExportOptions() -> void
+CloudyWing.SpreadsheetExporter.ExportOptions.ValidateCapabilities.get -> bool
+CloudyWing.SpreadsheetExporter.ExportOptions.ValidateCapabilities.init -> void
+CloudyWing.SpreadsheetExporter.ExportOptions.ValidateLayout.get -> bool
+CloudyWing.SpreadsheetExporter.ExportOptions.ValidateLayout.init -> void
 CloudyWing.SpreadsheetExporter.FontStyles
 CloudyWing.SpreadsheetExporter.FontStyles.Bold = 1 -> CloudyWing.SpreadsheetExporter.FontStyles
 CloudyWing.SpreadsheetExporter.FontStyles.Italic = 2 -> CloudyWing.SpreadsheetExporter.FontStyles
@@ -173,6 +191,8 @@ CloudyWing.SpreadsheetExporter.ISpreadsheetRenderer.FileNameExtension.get -> str
 CloudyWing.SpreadsheetExporter.ISpreadsheetRenderer.Render(System.Collections.Generic.IEnumerable<CloudyWing.SpreadsheetExporter.SheetLayout!>! layouts) -> byte[]!
 CloudyWing.SpreadsheetExporter.ISpreadsheetRendererWithCapabilities
 CloudyWing.SpreadsheetExporter.ISpreadsheetRendererWithCapabilities.Capabilities.get -> CloudyWing.SpreadsheetExporter.RendererCapabilities!
+CloudyWing.SpreadsheetExporter.ISpreadsheetStreamRenderer
+CloudyWing.SpreadsheetExporter.ISpreadsheetStreamRenderer.Render(System.Collections.Generic.IEnumerable<CloudyWing.SpreadsheetExporter.SheetLayout!>! layouts, System.IO.Stream! stream) -> void
 CloudyWing.SpreadsheetExporter.JsonDiagnosticCodes
 CloudyWing.SpreadsheetExporter.LayoutDiagnostic
 CloudyWing.SpreadsheetExporter.LayoutDiagnostic.<Clone>$() -> CloudyWing.SpreadsheetExporter.LayoutDiagnostic!
@@ -228,6 +248,8 @@ CloudyWing.SpreadsheetExporter.SheetDefinition
 CloudyWing.SpreadsheetExporter.SheetDefinition.AddTemplate(CloudyWing.SpreadsheetExporter.Templates.ISheetTemplate! template) -> CloudyWing.SpreadsheetExporter.SheetDefinition!
 CloudyWing.SpreadsheetExporter.SheetDefinition.AddTemplates(params CloudyWing.SpreadsheetExporter.Templates.ISheetTemplate![]! templates) -> CloudyWing.SpreadsheetExporter.SheetDefinition!
 CloudyWing.SpreadsheetExporter.SheetDefinition.AddTemplates(System.Collections.Generic.IEnumerable<CloudyWing.SpreadsheetExporter.Templates.ISheetTemplate!>! templates) -> CloudyWing.SpreadsheetExporter.SheetDefinition!
+CloudyWing.SpreadsheetExporter.SheetDefinition.AutoFilterRange.get -> CloudyWing.SpreadsheetExporter.CellRange?
+CloudyWing.SpreadsheetExporter.SheetDefinition.AutoFilterRange.set -> void
 CloudyWing.SpreadsheetExporter.SheetDefinition.ColumnWidths.get -> System.Collections.Generic.IReadOnlyDictionary<int, double>!
 CloudyWing.SpreadsheetExporter.SheetDefinition.ConfigurePageSettings(System.Action<CloudyWing.SpreadsheetExporter.PageSettings!>! configure) -> CloudyWing.SpreadsheetExporter.SheetDefinition!
 CloudyWing.SpreadsheetExporter.SheetDefinition.DefaultRowHeight.get -> double?
@@ -241,6 +263,7 @@ CloudyWing.SpreadsheetExporter.SheetDefinition.PageSettings.get -> CloudyWing.Sp
 CloudyWing.SpreadsheetExporter.SheetDefinition.Password.get -> string?
 CloudyWing.SpreadsheetExporter.SheetDefinition.Password.set -> void
 CloudyWing.SpreadsheetExporter.SheetDefinition.SetAutoFilterEnabled(bool enabled = true) -> CloudyWing.SpreadsheetExporter.SheetDefinition!
+CloudyWing.SpreadsheetExporter.SheetDefinition.SetAutoFilterRange(CloudyWing.SpreadsheetExporter.CellRange range) -> CloudyWing.SpreadsheetExporter.SheetDefinition!
 CloudyWing.SpreadsheetExporter.SheetDefinition.SetColumnWidth(int index, double width) -> CloudyWing.SpreadsheetExporter.SheetDefinition!
 CloudyWing.SpreadsheetExporter.SheetDefinition.SetDefaultRowHeight(double? defaultRowHeight) -> CloudyWing.SpreadsheetExporter.SheetDefinition!
 CloudyWing.SpreadsheetExporter.SheetDefinition.SetFreezePanes(int column, int row) -> CloudyWing.SpreadsheetExporter.SheetDefinition!
@@ -252,6 +275,7 @@ CloudyWing.SpreadsheetExporter.SheetDefinition.Styles.get -> CloudyWing.Spreadsh
 CloudyWing.SpreadsheetExporter.SheetDefinition.Templates.get -> System.Collections.Generic.IReadOnlyList<CloudyWing.SpreadsheetExporter.Templates.ISheetTemplate!>!
 CloudyWing.SpreadsheetExporter.SheetDefinition.UseStyles(CloudyWing.SpreadsheetExporter.SpreadsheetStyleRegistry! styles) -> CloudyWing.SpreadsheetExporter.SheetDefinition!
 CloudyWing.SpreadsheetExporter.SheetLayout
+CloudyWing.SpreadsheetExporter.SheetLayout.AutoFilterRange.get -> CloudyWing.SpreadsheetExporter.CellRange?
 CloudyWing.SpreadsheetExporter.SheetLayout.Cells.get -> System.Collections.Generic.IReadOnlyList<CloudyWing.SpreadsheetExporter.Cell!>!
 CloudyWing.SpreadsheetExporter.SheetLayout.ColumnWidths.get -> System.Collections.Generic.IReadOnlyDictionary<int, double>!
 CloudyWing.SpreadsheetExporter.SheetLayout.DefaultFont.get -> CloudyWing.SpreadsheetExporter.CellFont?
@@ -273,7 +297,11 @@ CloudyWing.SpreadsheetExporter.SpreadsheetDocument.DefaultFont.set -> void
 CloudyWing.SpreadsheetExporter.SpreadsheetDocument.DefaultSheetName.get -> string!
 CloudyWing.SpreadsheetExporter.SpreadsheetDocument.DefaultSheetName.set -> void
 CloudyWing.SpreadsheetExporter.SpreadsheetDocument.Export() -> byte[]!
+CloudyWing.SpreadsheetExporter.SpreadsheetDocument.Export(CloudyWing.SpreadsheetExporter.ExportOptions! options) -> byte[]!
+CloudyWing.SpreadsheetExporter.SpreadsheetDocument.Export(System.IO.Stream! stream) -> void
+CloudyWing.SpreadsheetExporter.SpreadsheetDocument.ExportAsync(System.IO.Stream! stream, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 CloudyWing.SpreadsheetExporter.SpreadsheetDocument.ExportFile(string! path, CloudyWing.SpreadsheetExporter.SpreadsheetFileMode fileMode = CloudyWing.SpreadsheetExporter.SpreadsheetFileMode.Create) -> void
+CloudyWing.SpreadsheetExporter.SpreadsheetDocument.ExportFileAsync(string! path, CloudyWing.SpreadsheetExporter.SpreadsheetFileMode fileMode = CloudyWing.SpreadsheetExporter.SpreadsheetFileMode.Create, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 CloudyWing.SpreadsheetExporter.SpreadsheetDocument.FileNameExtension.get -> string!
 CloudyWing.SpreadsheetExporter.SpreadsheetDocument.GetLayoutDiagnostics() -> System.Collections.Generic.IReadOnlyList<CloudyWing.SpreadsheetExporter.LayoutDiagnostic!>!
 CloudyWing.SpreadsheetExporter.SpreadsheetDocument.GetRendererCapabilityDiagnostics() -> System.Collections.Generic.IReadOnlyList<CloudyWing.SpreadsheetExporter.LayoutDiagnostic!>!
@@ -297,6 +325,14 @@ CloudyWing.SpreadsheetExporter.SpreadsheetStyleRegistry.Set(string! name, Cloudy
 CloudyWing.SpreadsheetExporter.SpreadsheetStyleRegistry.SpreadsheetStyleRegistry() -> void
 CloudyWing.SpreadsheetExporter.SpreadsheetStyleRegistry.Styles.get -> System.Collections.Generic.IReadOnlyDictionary<string!, CloudyWing.SpreadsheetExporter.CellStyle>!
 CloudyWing.SpreadsheetExporter.SpreadsheetStyleRegistry.TryGet(string! name, out CloudyWing.SpreadsheetExporter.CellStyle style) -> bool
+CloudyWing.SpreadsheetExporter.Templates.DataTable.DataRowContext
+CloudyWing.SpreadsheetExporter.Templates.DataTable.DataRowContext.CellIndex.get -> int
+CloudyWing.SpreadsheetExporter.Templates.DataTable.DataRowContext.ColumnName.get -> string!
+CloudyWing.SpreadsheetExporter.Templates.DataTable.DataRowContext.DataRow.get -> System.Data.DataRow!
+CloudyWing.SpreadsheetExporter.Templates.DataTable.DataRowContext.DataRowContext(int cellIndex, int rowIndex, int dataRowIndex, System.Data.DataRow! dataRow, string! columnName, object? value) -> void
+CloudyWing.SpreadsheetExporter.Templates.DataTable.DataRowContext.DataRowIndex.get -> int
+CloudyWing.SpreadsheetExporter.Templates.DataTable.DataRowContext.RowIndex.get -> int
+CloudyWing.SpreadsheetExporter.Templates.DataTable.DataRowContext.Value.get -> object?
 CloudyWing.SpreadsheetExporter.Templates.DataTable.DataTableColumn
 CloudyWing.SpreadsheetExporter.Templates.DataTable.DataTableColumn.ColumnName.get -> string?
 CloudyWing.SpreadsheetExporter.Templates.DataTable.DataTableColumn.ColumnName.set -> void
@@ -305,6 +341,8 @@ CloudyWing.SpreadsheetExporter.Templates.DataTable.DataTableColumn.FieldDataVali
 CloudyWing.SpreadsheetExporter.Templates.DataTable.DataTableColumn.FieldDataValidationGenerator.set -> void
 CloudyWing.SpreadsheetExporter.Templates.DataTable.DataTableColumn.FieldFormulaGenerator.get -> System.Func<object?, string?>?
 CloudyWing.SpreadsheetExporter.Templates.DataTable.DataTableColumn.FieldFormulaGenerator.set -> void
+CloudyWing.SpreadsheetExporter.Templates.DataTable.DataTableColumn.FieldStyleContextGenerator.get -> System.Func<CloudyWing.SpreadsheetExporter.Templates.DataTable.DataRowContext!, CloudyWing.SpreadsheetExporter.CellStyle>?
+CloudyWing.SpreadsheetExporter.Templates.DataTable.DataTableColumn.FieldStyleContextGenerator.set -> void
 CloudyWing.SpreadsheetExporter.Templates.DataTable.DataTableColumn.FieldStyleGenerator.get -> System.Func<object?, CloudyWing.SpreadsheetExporter.CellStyle>?
 CloudyWing.SpreadsheetExporter.Templates.DataTable.DataTableColumn.FieldStyleGenerator.set -> void
 CloudyWing.SpreadsheetExporter.Templates.DataTable.DataTableColumn.FieldValueGenerator.get -> System.Func<object?, object?>?
@@ -330,7 +368,7 @@ CloudyWing.SpreadsheetExporter.Templates.DataTable.DataTableTemplate.RowSpan.get
 CloudyWing.SpreadsheetExporter.Templates.Grid.GridTemplate
 CloudyWing.SpreadsheetExporter.Templates.Grid.GridTemplate.ColumnSpan.get -> int
 CloudyWing.SpreadsheetExporter.Templates.Grid.GridTemplate.CreateCell(CloudyWing.SpreadsheetExporter.CellGenerator<string?>! formulaGenerator, int columnSpan = 1, int rowSpan = 1, CloudyWing.SpreadsheetExporter.CellStyle? cellStyle = null) -> CloudyWing.SpreadsheetExporter.Templates.Grid.GridTemplate!
-CloudyWing.SpreadsheetExporter.Templates.Grid.GridTemplate.CreateCell(object! value, int columnSpan = 1, int rowSpan = 1, CloudyWing.SpreadsheetExporter.CellStyle? cellStyle = null) -> CloudyWing.SpreadsheetExporter.Templates.Grid.GridTemplate!
+CloudyWing.SpreadsheetExporter.Templates.Grid.GridTemplate.CreateCell(object? value, int columnSpan = 1, int rowSpan = 1, CloudyWing.SpreadsheetExporter.CellStyle? cellStyle = null) -> CloudyWing.SpreadsheetExporter.Templates.Grid.GridTemplate!
 CloudyWing.SpreadsheetExporter.Templates.Grid.GridTemplate.CreateCell(System.Action<CloudyWing.SpreadsheetExporter.Cell!>! configurator, int columnSpan = 1, int rowSpan = 1, CloudyWing.SpreadsheetExporter.CellStyle? cellStyle = null) -> CloudyWing.SpreadsheetExporter.Templates.Grid.GridTemplate!
 CloudyWing.SpreadsheetExporter.Templates.Grid.GridTemplate.CreateRow(double? height = null) -> CloudyWing.SpreadsheetExporter.Templates.Grid.GridTemplate!
 CloudyWing.SpreadsheetExporter.Templates.Grid.GridTemplate.GetLayout() -> CloudyWing.SpreadsheetExporter.Templates.TemplateLayout!
@@ -398,13 +436,17 @@ CloudyWing.SpreadsheetExporter.Templates.RecordSet.RecordSetColumnBase<T>.Parent
 CloudyWing.SpreadsheetExporter.Templates.RecordSet.RecordSetColumnBase<T>.Point.get -> System.Drawing.Point
 CloudyWing.SpreadsheetExporter.Templates.RecordSet.RecordSetColumnBase<T>.RecordSetColumnBase() -> void
 CloudyWing.SpreadsheetExporter.Templates.RecordSet.RecordSetColumnBase<T>.RowSpan.get -> int
+CloudyWing.SpreadsheetExporter.Templates.RecordSet.RecordSetColumnBase<T>.Width.get -> double?
+CloudyWing.SpreadsheetExporter.Templates.RecordSet.RecordSetColumnBase<T>.Width.set -> void
 CloudyWing.SpreadsheetExporter.Templates.RecordSet.RecordSetColumnCollection<T>
 CloudyWing.SpreadsheetExporter.Templates.RecordSet.RecordSetColumnCollection<T>.Add(CloudyWing.SpreadsheetExporter.Templates.RecordSet.RecordSetColumnBase<T>! dataColumn) -> CloudyWing.SpreadsheetExporter.Templates.RecordSet.RecordSetColumnCollection<T>!
 CloudyWing.SpreadsheetExporter.Templates.RecordSet.RecordSetColumnCollection<T>.Add(string! headerText, CloudyWing.SpreadsheetExporter.CellStyle? headerStyle = null, System.Func<CloudyWing.SpreadsheetExporter.Templates.RecordSet.RecordContext<T>!, CloudyWing.SpreadsheetExporter.CellStyle>? fieldStyleGenerator = null) -> CloudyWing.SpreadsheetExporter.Templates.RecordSet.RecordSetColumnCollection<T>!
 CloudyWing.SpreadsheetExporter.Templates.RecordSet.RecordSetColumnCollection<T>.Add(string! headerText, System.Action<CloudyWing.SpreadsheetExporter.Templates.RecordSet.RecordSetColumnCollection<T>.ColumnGeneratorConfigurator<T, CloudyWing.SpreadsheetExporter.Templates.RecordSet.RecordContext<T>!>!>! configureGenerators, CloudyWing.SpreadsheetExporter.CellStyle? headerStyle = null, System.Func<CloudyWing.SpreadsheetExporter.Templates.RecordSet.RecordContext<T>!, CloudyWing.SpreadsheetExporter.CellStyle>? fieldStyleGenerator = null) -> CloudyWing.SpreadsheetExporter.Templates.RecordSet.RecordSetColumnCollection<T>!
 CloudyWing.SpreadsheetExporter.Templates.RecordSet.RecordSetColumnCollection<T>.Add<TField>(string! headerText, string! fieldKey, CloudyWing.SpreadsheetExporter.CellStyle? headerStyle = null, System.Func<CloudyWing.SpreadsheetExporter.Templates.RecordSet.FieldContext<T, TField>!, CloudyWing.SpreadsheetExporter.CellStyle>? fieldStyleGenerator = null) -> CloudyWing.SpreadsheetExporter.Templates.RecordSet.RecordSetColumnCollection<T>!
+CloudyWing.SpreadsheetExporter.Templates.RecordSet.RecordSetColumnCollection<T>.Add<TField>(string! headerText, string! fieldKey, double width) -> CloudyWing.SpreadsheetExporter.Templates.RecordSet.RecordSetColumnCollection<T>!
 CloudyWing.SpreadsheetExporter.Templates.RecordSet.RecordSetColumnCollection<T>.Add<TField>(string! headerText, string! fieldKey, System.Action<CloudyWing.SpreadsheetExporter.Templates.RecordSet.RecordSetColumnCollection<T>.ColumnGeneratorConfigurator<T, CloudyWing.SpreadsheetExporter.Templates.RecordSet.FieldContext<T, TField>!>!>! configureGenerators, CloudyWing.SpreadsheetExporter.CellStyle? headerStyle = null, System.Func<CloudyWing.SpreadsheetExporter.Templates.RecordSet.FieldContext<T, TField>!, CloudyWing.SpreadsheetExporter.CellStyle>? fieldStyleGenerator = null) -> CloudyWing.SpreadsheetExporter.Templates.RecordSet.RecordSetColumnCollection<T>!
 CloudyWing.SpreadsheetExporter.Templates.RecordSet.RecordSetColumnCollection<T>.Add<TField>(string! headerText, System.Linq.Expressions.Expression<System.Func<T, TField>!>! fieldKeyExpression, CloudyWing.SpreadsheetExporter.CellStyle? headerStyle = null, System.Func<CloudyWing.SpreadsheetExporter.Templates.RecordSet.FieldContext<T, TField>!, CloudyWing.SpreadsheetExporter.CellStyle>? fieldStyleGenerator = null) -> CloudyWing.SpreadsheetExporter.Templates.RecordSet.RecordSetColumnCollection<T>!
+CloudyWing.SpreadsheetExporter.Templates.RecordSet.RecordSetColumnCollection<T>.Add<TField>(string! headerText, System.Linq.Expressions.Expression<System.Func<T, TField>!>! fieldKeyExpression, double width) -> CloudyWing.SpreadsheetExporter.Templates.RecordSet.RecordSetColumnCollection<T>!
 CloudyWing.SpreadsheetExporter.Templates.RecordSet.RecordSetColumnCollection<T>.Add<TField>(string! headerText, System.Linq.Expressions.Expression<System.Func<T, TField>!>! fieldKeyExpression, System.Action<CloudyWing.SpreadsheetExporter.Templates.RecordSet.RecordSetColumnCollection<T>.ColumnGeneratorConfigurator<T, CloudyWing.SpreadsheetExporter.Templates.RecordSet.FieldContext<T, TField>!>!>! configureGenerators, CloudyWing.SpreadsheetExporter.CellStyle? headerStyle = null, System.Func<CloudyWing.SpreadsheetExporter.Templates.RecordSet.FieldContext<T, TField>!, CloudyWing.SpreadsheetExporter.CellStyle>? fieldStyleGenerator = null) -> CloudyWing.SpreadsheetExporter.Templates.RecordSet.RecordSetColumnCollection<T>!
 CloudyWing.SpreadsheetExporter.Templates.RecordSet.RecordSetColumnCollection<T>.ColumnGeneratorConfigurator<TRecord, TContext>
 CloudyWing.SpreadsheetExporter.Templates.RecordSet.RecordSetColumnCollection<T>.ColumnGeneratorConfigurator<TRecord, TContext>.ColumnGeneratorConfigurator() -> void
@@ -445,8 +487,10 @@ const CloudyWing.SpreadsheetExporter.Constants.HiddenRow = 0 -> int
 const CloudyWing.SpreadsheetExporter.JsonDiagnosticCodes.InvalidType = "SE-JSON-001" -> string!
 const CloudyWing.SpreadsheetExporter.JsonDiagnosticCodes.InvalidValue = "SE-JSON-003" -> string!
 const CloudyWing.SpreadsheetExporter.JsonDiagnosticCodes.MissingRequiredProperty = "SE-JSON-002" -> string!
+const CloudyWing.SpreadsheetExporter.LayoutDiagnosticCodes.DuplicateSheetName = "SE-LAYOUT-006" -> string!
 const CloudyWing.SpreadsheetExporter.LayoutDiagnosticCodes.InvalidCellRange = "SE-LAYOUT-001" -> string!
 const CloudyWing.SpreadsheetExporter.LayoutDiagnosticCodes.InvalidDimension = "SE-LAYOUT-004" -> string!
+const CloudyWing.SpreadsheetExporter.LayoutDiagnosticCodes.InvalidSheetName = "SE-LAYOUT-005" -> string!
 const CloudyWing.SpreadsheetExporter.LayoutDiagnosticCodes.OverlappingCellRange = "SE-LAYOUT-002" -> string!
 const CloudyWing.SpreadsheetExporter.LayoutDiagnosticCodes.UnsupportedRendererCapability = "SE-RENDERER-001" -> string!
 const CloudyWing.SpreadsheetExporter.LayoutDiagnosticCodes.ValueAndFormulaConflict = "SE-LAYOUT-003" -> string!
@@ -456,6 +500,9 @@ override CloudyWing.SpreadsheetExporter.CellSource.Equals(object? obj) -> bool
 override CloudyWing.SpreadsheetExporter.CellSource.GetHashCode() -> int
 override CloudyWing.SpreadsheetExporter.CellSource.ToString() -> string!
 override CloudyWing.SpreadsheetExporter.CellStyle.GetHashCode() -> int
+override CloudyWing.SpreadsheetExporter.ExportOptions.Equals(object? obj) -> bool
+override CloudyWing.SpreadsheetExporter.ExportOptions.GetHashCode() -> int
+override CloudyWing.SpreadsheetExporter.ExportOptions.ToString() -> string!
 override CloudyWing.SpreadsheetExporter.LayoutDiagnostic.Equals(object? obj) -> bool
 override CloudyWing.SpreadsheetExporter.LayoutDiagnostic.GetHashCode() -> int
 override CloudyWing.SpreadsheetExporter.LayoutDiagnostic.ToString() -> string!
@@ -473,6 +520,9 @@ static CloudyWing.SpreadsheetExporter.CellSource.operator ==(CloudyWing.Spreadsh
 static CloudyWing.SpreadsheetExporter.CellStyle.Empty.get -> CloudyWing.SpreadsheetExporter.CellStyle
 static CloudyWing.SpreadsheetExporter.CellStyle.operator !=(CloudyWing.SpreadsheetExporter.CellStyle left, CloudyWing.SpreadsheetExporter.CellStyle right) -> bool
 static CloudyWing.SpreadsheetExporter.CellStyle.operator ==(CloudyWing.SpreadsheetExporter.CellStyle left, CloudyWing.SpreadsheetExporter.CellStyle right) -> bool
+static CloudyWing.SpreadsheetExporter.ExportOptions.Default.get -> CloudyWing.SpreadsheetExporter.ExportOptions!
+static CloudyWing.SpreadsheetExporter.ExportOptions.operator !=(CloudyWing.SpreadsheetExporter.ExportOptions? left, CloudyWing.SpreadsheetExporter.ExportOptions? right) -> bool
+static CloudyWing.SpreadsheetExporter.ExportOptions.operator ==(CloudyWing.SpreadsheetExporter.ExportOptions? left, CloudyWing.SpreadsheetExporter.ExportOptions? right) -> bool
 static CloudyWing.SpreadsheetExporter.LayoutDiagnostic.operator !=(CloudyWing.SpreadsheetExporter.LayoutDiagnostic? left, CloudyWing.SpreadsheetExporter.LayoutDiagnostic? right) -> bool
 static CloudyWing.SpreadsheetExporter.LayoutDiagnostic.operator ==(CloudyWing.SpreadsheetExporter.LayoutDiagnostic? left, CloudyWing.SpreadsheetExporter.LayoutDiagnostic? right) -> bool
 static CloudyWing.SpreadsheetExporter.PaperSize.A2.get -> CloudyWing.SpreadsheetExporter.PaperSize!
