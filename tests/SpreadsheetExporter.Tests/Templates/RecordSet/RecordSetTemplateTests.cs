@@ -229,8 +229,86 @@ namespace CloudyWing.SpreadsheetExporter.Tests.Templates.RecordSet {
             Assert.That(layout2.RowSpan, Is.EqualTo(secondSource.Count + template.Columns.RowSpan));
         }
 
+        [Test]
+        public void GetLayout_WithUseHyperlink_ShouldSetHyperlinkGeneratorPerRecord() {
+            template.Columns.Add("Link", configureGenerators: x => {
+                x.UseValue(context => context.Record.Id);
+                x.UseHyperlink(context => context.Record.Id == 1 ? null : new WorkbookHyperlink($"Sheet{context.Record.Id}"));
+            });
+
+            List<Cell> recordCells = template.GetLayout().Cells.Skip(template.Columns.RowSpan).ToList();
+
+            Assert.Multiple(() => {
+                Assert.That(recordCells, Has.Count.EqualTo(3));
+                Assert.That(((WorkbookHyperlink)recordCells[0].GetHyperlink()!).Reference, Is.EqualTo("'Sheet0'!A1"));
+                Assert.That(recordCells[1].GetHyperlink(), Is.Null);
+                Assert.That(((WorkbookHyperlink)recordCells[2].GetHyperlink()!).Reference, Is.EqualTo("'Sheet2'!A1"));
+                Assert.That(recordCells.All(x => x.ValueGenerator is not null), Is.True);
+            });
+        }
+
+        [Test]
+        public void GetLayout_WithUseFormulaAndUseHyperlink_ShouldKeepBothGenerators() {
+            template.Columns.Add("Link", configureGenerators: x => {
+                x.UseFormula(context => "1+1");
+                x.UseHyperlink(context => new ExternalHyperlink("https://example.com"));
+            });
+
+            Cell cell = template.GetLayout().Cells.Last();
+
+            Assert.Multiple(() => {
+                Assert.That(cell.GetFormula(), Is.EqualTo("1+1"));
+                Assert.That(cell.GetHyperlink(), Is.InstanceOf<ExternalHyperlink>());
+            });
+        }
+
+        [Test]
+        public void GetLayout_WithoutUseHyperlink_ShouldLeaveHyperlinkGeneratorNull() {
+            template.Columns.Add("Id", x => x.Id);
+            template.Columns.Add("Name", configureGenerators: x => x.UseValue(context => "n"));
+
+            Assert.That(template.GetLayout().Cells.Select(x => x.HyperlinkGenerator), Is.All.Null);
+        }
+
+        [Test]
+        public void GetLayout_WithCustomColumnSubclass_ShouldNotSetHyperlinkGeneratorNorReportCapability() {
+            template.Columns.Add(new PlainColumn { HeaderText = "Plain" });
+            SpreadsheetDocument document = new(new NoCapabilityRenderer());
+            document.CreateSheet("Main").AddTemplate(template);
+
+            IReadOnlyList<LayoutDiagnostic> diagnostics = document.GetRendererCapabilityDiagnostics();
+
+            Assert.Multiple(() => {
+                Assert.That(template.GetLayout().Cells.Select(x => x.HyperlinkGenerator), Is.All.Null);
+                Assert.That(
+                    diagnostics.Select(x => x.Message),
+                    Has.None.Contains(nameof(RendererCapabilities.SupportsHyperlinks))
+                );
+            });
+        }
+
         private class Record {
             public int Id { get; set; }
+        }
+
+        private sealed class PlainColumn : RecordSetColumnBase<Record> {
+            public override object? GetFieldValue(RecordContext<Record> context) => context.Record.Id;
+
+            public override string? GetFieldFormula(RecordContext<Record> context) => null;
+
+            public override CellStyle GetFieldStyle(RecordContext<Record> context) => CellStyle.Empty;
+
+            public override DataValidation? GetFieldDataValidation(RecordContext<Record> context) => null;
+        }
+
+        private sealed class NoCapabilityRenderer : ISpreadsheetRendererWithCapabilities {
+            public string ContentType => "application/test";
+
+            public string FileNameExtension => ".test";
+
+            public RendererCapabilities Capabilities { get; } = new();
+
+            public byte[] Render(IEnumerable<SheetLayout> layouts) => [];
         }
     }
 }

@@ -117,6 +117,11 @@ public class RecordSetTemplate<T> : ISheetTemplate, ITableTemplate, IColumnWidth
                         column.GetFieldDataValidation(new RecordContext<T>(cellIndex, rowIndex, record));
                 }
 
+                if (column.HasFieldHyperlink) {
+                    cell.HyperlinkGenerator = (cellIndex, rowIndex) =>
+                        column.GetFieldHyperlink(new RecordContext<T>(cellIndex, rowIndex, record));
+                }
+
                 yield return cell;
                 point.X += column.ColumnSpan;
             }

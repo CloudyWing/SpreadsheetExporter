@@ -350,7 +350,7 @@ public class RecordSetColumnCollection<T> : Collection<RecordSetColumnBase<T>> {
     }
 
     /// <summary>
-    /// Configures value, formula, and data validation generators for a column.
+    /// Configures value, formula, data validation, and hyperlink generators for a column.
     /// </summary>
     /// <typeparam name="TRecord">The type of the record.</typeparam>
     /// <typeparam name="TContext">The type of the context.</typeparam>
@@ -359,6 +359,7 @@ public class RecordSetColumnCollection<T> : Collection<RecordSetColumnBase<T>> {
         private Func<TContext, object?>? valueGenerator;
         private Func<TContext, string?>? formulaGenerator;
         private Func<TContext, DataValidation?>? dataValidationGenerator;
+        private Func<TContext, CellHyperlink?>? hyperlinkGenerator;
 
         /// <summary>
         /// Configures the column to use a value generator.
@@ -387,6 +388,18 @@ public class RecordSetColumnCollection<T> : Collection<RecordSetColumnBase<T>> {
             this.dataValidationGenerator = dataValidationGenerator;
         }
 
+        /// <summary>
+        /// Configures the column to use a hyperlink generator. It can be combined with a value or a formula generator.
+        /// </summary>
+        /// <param name="hyperlinkGenerator">
+        /// The hyperlink generator. It may be invoked more than once for the same cell, so it must have no side effects
+        /// and return a stable result. Return <see langword="null"/> for a cell without a hyperlink.
+        /// </param>
+        public void UseHyperlink(Func<TContext, CellHyperlink?> hyperlinkGenerator) {
+            types |= ProviderTypes.Hyperlink;
+            this.hyperlinkGenerator = hyperlinkGenerator;
+        }
+
         internal void SetGeneratorForColumn(GeneratorColumn<TRecord> dataColumn) {
             ValidateProviderTypes();
 
@@ -400,6 +413,10 @@ public class RecordSetColumnCollection<T> : Collection<RecordSetColumnBase<T>> {
 
             if (types.HasFlag(ProviderTypes.DataValidation)) {
                 dataColumn.FieldDataValidationGenerator = ConvertGenerator<Func<RecordContext<TRecord>, DataValidation?>>(dataValidationGenerator!);
+            }
+
+            if (types.HasFlag(ProviderTypes.Hyperlink)) {
+                dataColumn.FieldHyperlinkGenerator = ConvertGenerator<Func<RecordContext<TRecord>, CellHyperlink?>>(hyperlinkGenerator!);
             }
         }
 
@@ -416,6 +433,10 @@ public class RecordSetColumnCollection<T> : Collection<RecordSetColumnBase<T>> {
 
             if (types.HasFlag(ProviderTypes.DataValidation)) {
                 dataColumn.FieldDataValidationGenerator = ConvertGenerator<Func<FieldContext<TRecord, TField>, DataValidation?>>(dataValidationGenerator!);
+            }
+
+            if (types.HasFlag(ProviderTypes.Hyperlink)) {
+                dataColumn.FieldHyperlinkGenerator = ConvertGenerator<Func<FieldContext<TRecord, TField>, CellHyperlink?>>(hyperlinkGenerator!);
             }
         }
 
@@ -440,7 +461,8 @@ public class RecordSetColumnCollection<T> : Collection<RecordSetColumnBase<T>> {
             None = 0,
             Value = 1,
             Formula = 2,
-            DataValidation = 4
+            DataValidation = 4,
+            Hyperlink = 8
         }
     }
 }

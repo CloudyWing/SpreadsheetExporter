@@ -95,6 +95,19 @@ public abstract class RecordSetColumnBase<T> {
     internal virtual bool HasFieldDataValidation => true;
 
     /// <summary>
+    /// Gets a value indicating whether this column provides a hyperlink for its data cells.
+    /// </summary>
+    /// <remarks>
+    /// The default is <see langword="false"/>: the renderer capability check only looks at whether a generator exists,
+    /// so a default of <see langword="true"/> would add a hyperlink generator to every data cell of existing
+    /// third-party columns and report a capability diagnostic that was not reported before.
+    /// The hook is <see langword="internal"/> so that adding it does not break existing subclasses.
+    /// </remarks>
+    internal virtual bool HasFieldHyperlink => false;
+
+    internal virtual CellHyperlink? GetFieldHyperlink(RecordContext<T> context) => null;
+
+    /// <summary>
     /// Gets the field value for the specified context.
     /// </summary>
     /// <param name="context">The record context.</param>
