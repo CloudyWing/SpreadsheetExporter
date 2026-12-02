@@ -17,7 +17,9 @@ public class SheetLayout {
     /// Initializes a new instance of the <see cref="SheetLayout"/> class.
     /// </summary>
     /// <param name="sheet">The sheet definition to resolve.</param>
-    /// <param name="defaultFont">The default font for the workbook.</param>
+    /// <param name="defaultFont">
+    /// The workbook default font (the Normal style), which also affects how column widths are converted to pixels.
+    /// </param>
     public SheetLayout(SheetDefinition sheet, CellFont? defaultFont = null)
         : this(sheet, defaultFont, GetTemplateLayouts(sheet)) {
     }
@@ -106,8 +108,12 @@ public class SheetLayout {
     public IDictionary<string, object?> Metadata { get; }
 
     /// <summary>
-    /// Gets the default font for the workbook, or <see langword="null"/> to use the renderer default.
+    /// Gets the workbook default font (the Normal style), or <see langword="null"/> to use the renderer default.
     /// </summary>
+    /// <remarks>
+    /// Excel converts column widths to pixels by using the Normal style font, so the same column width
+    /// is displayed wider or narrower when the font name or size changes.
+    /// </remarks>
     public CellFont? DefaultFont { get; }
 
     internal static IReadOnlyList<TemplateLayout> GetTemplateLayouts(SheetDefinition sheet) {

@@ -31,7 +31,7 @@ SpreadsheetDocument document = new SpreadsheetDocument(renderer);
 
 | 屬性 | 說明 |
 | --- | --- |
-| `DefaultFont` | 套用至整份文件的預設字型；`null` 代表使用 renderer 預設值 |
+| `DefaultFont` | 活頁簿的預設字型，對應 Excel 的 Normal 樣式；未指定字型的儲存格使用此字型，Excel 也依此字型換算欄寬的像素寬度。`null` 代表使用 renderer 預設值 |
 | `DefaultSheetName` | 自動產生工作表名稱時使用的前綴（預設值：「工作表」） |
 | `Styles` | 文件層級 named styles，供 JSON template 以 style name 引用 |
 | `ContentType` | 匯出格式的 MIME 類型，來自 renderer |

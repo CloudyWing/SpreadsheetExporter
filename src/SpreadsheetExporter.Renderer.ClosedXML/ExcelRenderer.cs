@@ -5,6 +5,8 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using ClosedXML.Excel;
+using OpenXmlPackaging = DocumentFormat.OpenXml.Packaging;
+using OpenXmlSpreadsheet = DocumentFormat.OpenXml.Spreadsheet;
 
 namespace CloudyWing.SpreadsheetExporter.Renderer.ClosedXML;
 
@@ -13,6 +15,8 @@ namespace CloudyWing.SpreadsheetExporter.Renderer.ClosedXML;
 /// </summary>
 public class ExcelRenderer : ISpreadsheetRendererWithCapabilities, ISpreadsheetStreamRenderer {
     private const int MaxListFormulaLength = 255;
+    private const string ClosedXmlDefaultFontName = "Calibri";
+    private const int ClosedXmlDefaultFontSize = 11;
     private static readonly RendererCapabilities excelCapabilities = new() {
         SupportsStyles = true,
         SupportsMergedCells = true,
@@ -39,9 +43,16 @@ public class ExcelRenderer : ISpreadsheetRendererWithCapabilities, ISpreadsheetS
     public byte[] Render(IEnumerable<SheetLayout> contexts) {
         ArgumentNullException.ThrowIfNull(contexts);
 
-        using XLWorkbook workbook = CreateWorkbook(contexts);
+        SheetLayout[] layouts = [.. contexts];
+
+        using XLWorkbook workbook = CreateWorkbook(layouts);
         using MemoryStream stream = new();
         workbook.SaveAs(stream);
+
+        if (GetDefaultFont(layouts) is CellFont defaultFont && ShouldRewriteNormalFont(defaultFont)) {
+            ApplyNormalFont(stream, defaultFont);
+        }
+
         return stream.ToArray();
     }
 
@@ -54,6 +65,11 @@ public class ExcelRenderer : ISpreadsheetRendererWithCapabilities, ISpreadsheetS
     /// <paramref name="layouts"/> or <paramref name="stream"/> is <see langword="null"/>.
     /// </exception>
     /// <exception cref="ArgumentException"><paramref name="stream"/> is not writable.</exception>
+    /// <remarks>
+    /// When the default font is set and differs from Calibri 11, the complete workbook is first built in memory
+    /// and then written to <paramref name="stream"/>, so the peak memory usage is similar to
+    /// <see cref="Render(IEnumerable{SheetLayout})"/>. In this case the stream does not need to be readable or seekable.
+    /// </remarks>
     public void Render(IEnumerable<SheetLayout> layouts, Stream stream) {
         ArgumentNullException.ThrowIfNull(layouts);
         ArgumentNullException.ThrowIfNull(stream);
@@ -61,18 +77,26 @@ public class ExcelRenderer : ISpreadsheetRendererWithCapabilities, ISpreadsheetS
             throw new ArgumentException("Stream must be writable.", nameof(stream));
         }
 
-        using XLWorkbook workbook = CreateWorkbook(layouts);
-        workbook.SaveAs(stream);
+        SheetLayout[] contexts = [.. layouts];
+
+        using XLWorkbook workbook = CreateWorkbook(contexts);
+        if (GetDefaultFont(contexts) is not CellFont defaultFont || !ShouldRewriteNormalFont(defaultFont)) {
+            workbook.SaveAs(stream);
+            return;
+        }
+
+        // 改寫 Normal 字型需要可讀寫、可定位的串流，呼叫端的串流不保證具備，因此先存到記憶體再整份寫出
+        using MemoryStream buffer = new();
+        workbook.SaveAs(buffer);
+        ApplyNormalFont(buffer, defaultFont);
+        buffer.WriteTo(stream);
     }
 
-    private XLWorkbook CreateWorkbook(IEnumerable<SheetLayout> contexts) {
-        SheetLayout[] contextArray = [.. contexts];
-
+    private XLWorkbook CreateWorkbook(SheetLayout[] contextArray) {
         XLWorkbook workbook = new();
         try {
-            SheetLayout? firstContext = contextArray.FirstOrDefault();
-            if (firstContext?.DefaultFont.HasValue == true) {
-                SetDefaultFont(workbook, firstContext.DefaultFont.Value);
+            if (GetDefaultFont(contextArray) is CellFont defaultFont) {
+                SetDefaultFont(workbook, defaultFont);
             }
 
             foreach (SheetLayout context in contextArray) {
@@ -107,6 +131,70 @@ public class ExcelRenderer : ISpreadsheetRendererWithCapabilities, ISpreadsheetS
         SetFreezePanes(worksheet, context.FreezePanes);
         SetAutoFilter(worksheet, context);
         SetProtection(worksheet, context);
+    }
+
+    private static CellFont? GetDefaultFont(SheetLayout[] contexts) {
+        // 活頁簿只有一個預設字型，沿用第一個 layout 的設定
+        return contexts.FirstOrDefault()?.DefaultFont;
+    }
+
+    private static bool ShouldRewriteNormalFont(CellFont defaultFont) {
+        // 名稱與字級都沒有指定，或解析後仍是 ClosedXML 的預設字型（Calibri 11）時，Normal 字型已符合，不需改寫
+        return (!string.IsNullOrWhiteSpace(defaultFont.Name)
+                && !string.Equals(defaultFont.Name, ClosedXmlDefaultFontName, StringComparison.OrdinalIgnoreCase)
+            )
+            || (defaultFont.Size > 0 && defaultFont.Size != ClosedXmlDefaultFontSize);
+    }
+
+    private static void ApplyNormalFont(MemoryStream stream, CellFont defaultFont) {
+        // ClosedXML 沒有設定 Normal 樣式字型的公開 API，存檔時 fonts 第一筆與 Normal 固定為 Calibri 11。
+        // 這裡把第一筆字型改為預設字型的名稱與字級，原本的第一筆字型移到 fonts 末端，
+        // 其他樣式對第一筆字型的參照一併改指向移動後的位置，因此明確指定 Calibri 11 的儲存格字型不變。
+        // 只有 Normal 所指的 cellStyleXfs 項目保留指向第一筆。
+        using OpenXmlPackaging.SpreadsheetDocument document = OpenXmlPackaging.SpreadsheetDocument.Open(stream, true);
+
+        OpenXmlSpreadsheet.Stylesheet stylesheet = document.WorkbookPart?.WorkbookStylesPart?.Stylesheet
+            ?? throw new InvalidOperationException("The workbook does not contain a stylesheet.");
+        OpenXmlSpreadsheet.Fonts fonts = stylesheet.Fonts
+            ?? throw new InvalidOperationException("The workbook stylesheet does not contain fonts.");
+        OpenXmlSpreadsheet.Font normalFont = fonts.Elements<OpenXmlSpreadsheet.Font>().FirstOrDefault()
+            ?? throw new InvalidOperationException("The workbook stylesheet does not contain a base font.");
+        uint normalFormatId = stylesheet.CellStyles?
+            .Elements<OpenXmlSpreadsheet.CellStyle>()
+            .FirstOrDefault(x => x.BuiltinId?.Value == 0)?
+            .FormatId?.Value
+            ?? throw new InvalidOperationException("The workbook stylesheet does not contain the Normal style.");
+
+        uint movedFontId = (uint)fonts.Elements<OpenXmlSpreadsheet.Font>().Count();
+        fonts.Append(normalFont.CloneNode(true));
+        fonts.Count = movedFontId + 1;
+
+        if (!string.IsNullOrWhiteSpace(defaultFont.Name)) {
+            normalFont.FontName = new OpenXmlSpreadsheet.FontName { Val = defaultFont.Name };
+        }
+
+        if (defaultFont.Size > 0) {
+            normalFont.FontSize = new OpenXmlSpreadsheet.FontSize { Val = defaultFont.Size };
+        }
+
+        uint formatIndex = 0;
+        foreach (OpenXmlSpreadsheet.CellFormat format in stylesheet.CellStyleFormats?
+            .Elements<OpenXmlSpreadsheet.CellFormat>() ?? []
+        ) {
+            if (formatIndex++ != normalFormatId && (format.FontId?.Value ?? 0) == 0) {
+                format.FontId = movedFontId;
+            }
+        }
+
+        foreach (OpenXmlSpreadsheet.CellFormat format in stylesheet.CellFormats?
+            .Elements<OpenXmlSpreadsheet.CellFormat>() ?? []
+        ) {
+            if ((format.FontId?.Value ?? 0) == 0) {
+                format.FontId = movedFontId;
+            }
+        }
+
+        stylesheet.Save();
     }
 
     private static void SetDefaultFont(XLWorkbook workbook, CellFont font) {

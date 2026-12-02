@@ -119,8 +119,14 @@ internal sealed class ExcelRendererTests {
         using XLWorkbook workbook = new(stream);
         string actual = NormalizeLineEndings(CreateWorkbookSnapshotJson(workbook));
         string expected = NormalizeLineEndings(ReadGoldenFile("styled-sheet.json", actual));
+        (string? normalName, double normalSize) = ExcelRendererDefaultFontTests.ReadNormalFont(bytes);
 
-        Assert.That(actual, Is.EqualTo(expected));
+        // 快照由 ClosedXML 讀回，其 DefaultFont 取自第一個儲存格格式（Calibri），因此另行直接檢查 Normal 字型
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(actual, Is.EqualTo(expected));
+            Assert.That(normalName, Is.EqualTo("Consolas"));
+            Assert.That(normalSize, Is.EqualTo(11));
+        }
     }
 
     [Test]

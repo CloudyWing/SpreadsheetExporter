@@ -51,9 +51,14 @@ public sealed class SpreadsheetDocument {
     public string DefaultSheetName { get; set; } = "工作表";
 
     /// <summary>
-    /// Gets or sets the default font applied to all cells unless overridden at the sheet or cell level.
+    /// Gets or sets the workbook default font (the Normal style), applied to all cells unless overridden
+    /// at the sheet or cell level.
     /// </summary>
     /// <value>The default font, or <see langword="null"/> to use the renderer default.</value>
+    /// <remarks>
+    /// Excel converts column widths to pixels by using the Normal style font, so the same column width
+    /// is displayed wider or narrower when the font name or size changes.
+    /// </remarks>
     public CellFont? DefaultFont { get; set; }
 
     /// <summary>
@@ -72,10 +77,15 @@ public sealed class SpreadsheetDocument {
     }
 
     /// <summary>
-    /// Sets the default font applied to all cells unless overridden at the sheet or cell level.
+    /// Sets the workbook default font (the Normal style), applied to all cells unless overridden
+    /// at the sheet or cell level.
     /// </summary>
     /// <param name="defaultFont">The default font, or <see langword="null"/> to use the renderer default.</param>
     /// <returns>The current <see cref="SpreadsheetDocument"/> instance.</returns>
+    /// <remarks>
+    /// Excel converts column widths to pixels by using the Normal style font, so the same column width
+    /// is displayed wider or narrower when the font name or size changes.
+    /// </remarks>
     public SpreadsheetDocument SetDefaultFont(CellFont? defaultFont) {
         DefaultFont = defaultFont;
         return this;
