@@ -61,6 +61,8 @@ template.CreateRow()
 
 公式儲存格可同時設定超連結，寫法見 [超連結](#超連結)。
 
+輸出檔的公式儲存格預設沒有計算結果，不會自行計算公式的檢視器會顯示空白或 0。需要讓這類檢視器顯示公式結果時，可開啟 `ExcelRendererOptions.EvaluateFormulas`，說明見 [輸出前計算公式](spreadsheet-document.md#輸出前計算公式)。
+
 ### 完整自訂儲存格
 
 使用 `Action<Cell>` 多載可同時設定值、公式、資料驗證與超連結：
@@ -264,6 +266,8 @@ template.Columns.Add(
     )
 );
 ```
+
+需要讓不會自行計算公式的檢視器顯示公式結果時，可開啟 `ExcelRendererOptions.EvaluateFormulas`，說明見 [輸出前計算公式](spreadsheet-document.md#輸出前計算公式)。
 
 ### 條件樣式
 

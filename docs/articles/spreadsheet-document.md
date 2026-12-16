@@ -768,6 +768,53 @@ public class CustomExcelRenderer : ExcelRenderer {
 SpreadsheetManager.SetRenderer(static () => new CustomExcelRenderer());
 ```
 
+### 輸出前計算公式
+
+`ExcelRenderer` 預設只寫入公式本身，輸出檔的公式儲存格沒有計算結果。Excel 開啟檔案時會自行計算，但手機預覽、郵件附件預覽這類不會自行計算公式的檢視器只讀取計算結果，公式儲存格會顯示空白或 0。
+
+透過 `ExcelRendererOptions.EvaluateFormulas` 開啟後，`ExcelRenderer` 會在輸出前計算公式並寫入結果，讓這類檢視器顯示正確的數字。預設值為 `false`，未提供選項時維持只寫入公式本身。
+
+```csharp
+using CloudyWing.SpreadsheetExporter;
+using CloudyWing.SpreadsheetExporter.Renderer.ClosedXML;
+using Microsoft.Extensions.DependencyInjection;
+
+// 直接設定 renderer
+SpreadsheetManager.SetRenderer(static () => new ExcelRenderer(
+    new ExcelRendererOptions { EvaluateFormulas = true }
+));
+
+// 以 DI 註冊
+ServiceCollection services = new();
+services.AddSingleton<ISpreadsheetRenderer>(_ => new ExcelRenderer(
+    new ExcelRendererOptions { EvaluateFormulas = true }
+));
+```
+
+開啟後的行為如下：
+
+- 選項對 `Export()` 與 `Export(Stream)` 都生效，文件設定了 `SpreadsheetDocument.DefaultFont` 時也一樣。
+- 檔案同時標示為開啟時完整重算，Excel 開啟後會重新計算所有公式，顯示的數字以 Excel 的計算為準。
+- 公式由 ClosedXML 的計算引擎計算，支援的函式清單見 [ClosedXML 函式支援清單](https://docs.closedxml.io/en/latest/features/functions.html)。使用引擎不支援的函式（如 `AVERAGEIFS`、`INDIRECT`）時，該儲存格寫入 `#NAME?` 錯誤值，只讀取計算結果的檢視器會直接顯示 `#NAME?`。
+- 公式使用不支援的函式或計算失敗時，輸出照常完成，同一份檔案中其他公式的結果照常寫入。函式庫不提供不支援函式的診斷。
+- 每個公式都要計算，輸出時間隨公式數量增加。
+
+繼承 `ExcelRenderer` 時，以 `base(options)` 傳入選項：
+
+```csharp
+using ClosedXML.Excel;
+using CloudyWing.SpreadsheetExporter;
+using CloudyWing.SpreadsheetExporter.Renderer.ClosedXML;
+
+public class CustomExcelRenderer : ExcelRenderer {
+    public CustomExcelRenderer(ExcelRendererOptions options) : base(options) { }
+
+    protected override void OnSheetCreated(IXLWorksheet worksheet, SheetLayout context) {
+        worksheet.SheetView.ShowGridLines = false;
+    }
+}
+```
+
 ### Renderer 能力宣告
 
 Renderer 可選擇實作 `ISpreadsheetRendererWithCapabilities`，宣告自身支援的功能。既有只實作 `ISpreadsheetRenderer` 的 renderer 仍可正常使用。

@@ -29,6 +29,24 @@ public class ExcelRenderer : ISpreadsheetRendererWithCapabilities, ISpreadsheetS
         SupportsWorksheetProtection = true,
         SupportsPageSettings = true
     };
+    private readonly ExcelRendererOptions options;
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="ExcelRenderer"/> class
+    /// with <see cref="ExcelRendererOptions.Default"/>.
+    /// </summary>
+    public ExcelRenderer() : this(ExcelRendererOptions.Default) { }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="ExcelRenderer"/> class with the specified options.
+    /// </summary>
+    /// <param name="options">The options that control how the workbook is written.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="options"/> is <see langword="null"/>.</exception>
+    public ExcelRenderer(ExcelRendererOptions options) {
+        ArgumentNullException.ThrowIfNull(options);
+
+        this.options = options;
+    }
 
     /// <inheritdoc/>
     public string ContentType => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
@@ -47,7 +65,7 @@ public class ExcelRenderer : ISpreadsheetRendererWithCapabilities, ISpreadsheetS
 
         using XLWorkbook workbook = CreateWorkbook(layouts);
         using MemoryStream stream = new();
-        workbook.SaveAs(stream);
+        SaveWorkbook(workbook, stream);
 
         if (GetDefaultFont(layouts) is CellFont defaultFont && ShouldRewriteNormalFont(defaultFont)) {
             ApplyNormalFont(stream, defaultFont);
@@ -81,15 +99,27 @@ public class ExcelRenderer : ISpreadsheetRendererWithCapabilities, ISpreadsheetS
 
         using XLWorkbook workbook = CreateWorkbook(contexts);
         if (GetDefaultFont(contexts) is not CellFont defaultFont || !ShouldRewriteNormalFont(defaultFont)) {
-            workbook.SaveAs(stream);
+            SaveWorkbook(workbook, stream);
             return;
         }
 
         // 改寫 Normal 字型需要可讀寫、可定位的串流，呼叫端的串流不保證具備，因此先存到記憶體再整份寫出
         using MemoryStream buffer = new();
-        workbook.SaveAs(buffer);
+        SaveWorkbook(workbook, buffer);
         ApplyNormalFont(buffer, defaultFont);
         buffer.WriteTo(stream);
+    }
+
+    private void SaveWorkbook(XLWorkbook workbook, Stream stream) {
+        if (!options.EvaluateFormulas) {
+            workbook.SaveAs(stream);
+            return;
+        }
+
+        workbook.FullCalculationOnLoad = true;
+        workbook.SaveAs(stream, new SaveOptions {
+            EvaluateFormulasBeforeSaving = true
+        });
     }
 
     private XLWorkbook CreateWorkbook(SheetLayout[] contextArray) {

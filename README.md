@@ -117,6 +117,14 @@ ISpreadsheetRenderer renderer = serviceProvider.GetRequiredService<ISpreadsheetR
 SpreadsheetDocument document = new(renderer);
 ```
 
+手機預覽、郵件附件預覽這類不會自行計算公式的檢視器只讀取計算結果。需要讓它們顯示公式結果時，可開啟 `EvaluateFormulas`：
+
+```csharp
+SpreadsheetManager.SetRenderer(static () => new ExcelRenderer(new ExcelRendererOptions { EvaluateFormulas = true }));
+```
+
+此選項預設關閉，限制與細節見 [輸出前計算公式](./docs/articles/spreadsheet-document.md#輸出前計算公式)。
+
 ## Sample 與 Benchmark
 
 ### 執行 Sample
