@@ -50,6 +50,18 @@ public class MergedTemplateJsonParser : ITemplateJsonParserWithContext {
             throw JsonParseExceptionFactory.MissingRequiredProperty(templateContext.Property("Type"));
         }
 
+        // 子模板的邊界在串接後消失，無法對應到分頁列號，因此只支援直接加入工作表的模板
+        if (templateElement.TryGetPropertyIgnoreCase(
+                JsonPropertyNames.StartsOnNewPage, out JsonElement startsOnNewPageElement
+            )
+            && startsOnNewPageElement.ValueKind != JsonValueKind.Null
+        ) {
+            throw JsonParseExceptionFactory.InvalidValue(
+                templateContext.Property(JsonPropertyNames.StartsOnNewPage),
+                "is only supported on templates added directly to a sheet."
+            );
+        }
+
         string typeName = typeElement.GetStringValue(templateContext.Property("Type"));
         return JsonTemplateRegistry.Create(typeName, templateElement, templateContext);
     }

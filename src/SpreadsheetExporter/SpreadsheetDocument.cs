@@ -199,6 +199,7 @@ public sealed class SpreadsheetDocument {
     /// </summary>
     /// <returns>The rendered spreadsheet bytes.</returns>
     /// <exception cref="SheetDefinitionNotFoundException">No sheets have been created.</exception>
+    /// <exception cref="SpreadsheetLayoutException">A sheet has more than 1024 manual page breaks.</exception>
     public byte[] Export() {
         return renderer.Render(CreateLayouts());
     }
@@ -214,7 +215,9 @@ public sealed class SpreadsheetDocument {
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="options"/> is <see langword="null"/>.</exception>
     /// <exception cref="SheetDefinitionNotFoundException">No sheets have been created.</exception>
-    /// <exception cref="SpreadsheetLayoutException">Validation is enabled and diagnostics are found.</exception>
+    /// <exception cref="SpreadsheetLayoutException">
+    /// Validation is enabled and diagnostics are found, or a sheet has more than 1024 manual page breaks.
+    /// </exception>
     public byte[] Export(ExportOptions options) {
         ArgumentNullException.ThrowIfNull(options);
 
@@ -235,7 +238,10 @@ public sealed class SpreadsheetDocument {
         List<LayoutDiagnostic> diagnostics = [];
 
         if (options.ValidateLayout) {
+            // 版面診斷已包含手動分頁數量的檢查
             diagnostics.AddRange(SheetLayoutValidator.GetDiagnostics(sheets, templateLayouts));
+        } else {
+            diagnostics.AddRange(GetPageBreakDiagnostics(layouts));
         }
 
         if (options.ValidateCapabilities && renderer is ISpreadsheetRendererWithCapabilities capableRenderer) {
@@ -256,6 +262,7 @@ public sealed class SpreadsheetDocument {
     /// </summary>
     /// <param name="path">The output file path.</param>
     /// <param name="fileMode">The file creation mode.</param>
+    /// <exception cref="SpreadsheetLayoutException">A sheet has more than 1024 manual page breaks.</exception>
     public void ExportFile(string path, SpreadsheetFileMode fileMode = SpreadsheetFileMode.Create) {
         byte[] bytes = Export();
 
@@ -275,9 +282,10 @@ public sealed class SpreadsheetDocument {
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="stream"/> is not writable.</exception>
     /// <exception cref="SheetDefinitionNotFoundException">No sheets have been created.</exception>
+    /// <exception cref="SpreadsheetLayoutException">A sheet has more than 1024 manual page breaks.</exception>
     public void Export(Stream stream) {
         ValidateWritableStream(stream);
-        IEnumerable<SheetLayout> layouts = CreateLayouts();
+        List<SheetLayout> layouts = CreateLayouts();
 
         if (renderer is ISpreadsheetStreamRenderer streamRenderer) {
             streamRenderer.Render(layouts, stream);
@@ -301,6 +309,7 @@ public sealed class SpreadsheetDocument {
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="stream"/> is not writable.</exception>
     /// <exception cref="SheetDefinitionNotFoundException">No sheets have been created.</exception>
+    /// <exception cref="SpreadsheetLayoutException">A sheet has more than 1024 manual page breaks.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> is canceled.</exception>
     public async Task ExportAsync(Stream stream, CancellationToken cancellationToken = default) {
         ValidateWritableStream(stream);
@@ -322,6 +331,7 @@ public sealed class SpreadsheetDocument {
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
     /// <exception cref="SheetDefinitionNotFoundException">No sheets have been created.</exception>
+    /// <exception cref="SpreadsheetLayoutException">A sheet has more than 1024 manual page breaks.</exception>
     /// <exception cref="IOException">
     /// <paramref name="fileMode"/> is <see cref="SpreadsheetFileMode.CreateNew"/> and the file already exists.
     /// </exception>
@@ -350,16 +360,37 @@ public sealed class SpreadsheetDocument {
         }
     }
 
-    private IEnumerable<SheetLayout> CreateLayouts() {
+    private List<SheetLayout> CreateLayouts() {
         if (sheets.Count == 0) {
             throw new SheetDefinitionNotFoundException();
         }
 
-        return sheets.Select(s => new SheetLayout(s, DefaultFont));
+        // 先建立全部版面再檢查，超過手動分頁上限時不會呼叫 renderer，也不會寫入任何輸出
+        List<SheetLayout> layouts = sheets.Select(s => new SheetLayout(s, DefaultFont)).ToList();
+        List<LayoutDiagnostic> diagnostics = GetPageBreakDiagnostics(layouts);
+        if (diagnostics.Count > 0) {
+            throw new SpreadsheetLayoutException(diagnostics);
+        }
+
+        return layouts;
+    }
+
+    private List<LayoutDiagnostic> GetPageBreakDiagnostics(IReadOnlyList<SheetLayout> layouts) {
+        List<LayoutDiagnostic> diagnostics = [];
+        for (int sheetIndex = 0; sheetIndex < layouts.Count; sheetIndex++) {
+            LayoutDiagnostic? diagnostic = SheetLayoutValidator.CreateTooManyPageBreaksDiagnostic(
+                sheets[sheetIndex], sheetIndex, layouts[sheetIndex].PageBreakRows.Count
+            );
+            if (diagnostic is not null) {
+                diagnostics.Add(diagnostic);
+            }
+        }
+
+        return diagnostics;
     }
 
     private MemoryStream RenderToBuffer() {
-        IEnumerable<SheetLayout> layouts = CreateLayouts();
+        List<SheetLayout> layouts = CreateLayouts();
 
         if (renderer is ISpreadsheetStreamRenderer streamRenderer) {
             MemoryStream buffer = new();
@@ -520,6 +551,30 @@ public sealed class SpreadsheetDocument {
             );
         }
 
+        bool hasRepeatHeaderRowsEnabled = sheetElement.TryGetPropertyIgnoreCase(
+            nameof(SheetDefinition.IsRepeatHeaderRowsEnabled), out JsonElement isRepeatHeaderRowsEnabledElement
+        );
+        if (hasRepeatHeaderRowsEnabled) {
+            sheet.IsRepeatHeaderRowsEnabled = isRepeatHeaderRowsEnabledElement.GetBooleanValue(
+                sheetContext.Property(nameof(SheetDefinition.IsRepeatHeaderRowsEnabled))
+            );
+        }
+
+        if (sheetElement.TryGetPropertyIgnoreCase(
+            nameof(SheetDefinition.RepeatHeaderRows), out JsonElement repeatHeaderRowsElement
+        )
+            && repeatHeaderRowsElement.ValueKind != JsonValueKind.Null) {
+            sheet.RepeatHeaderRows = ParseRowRange(
+                repeatHeaderRowsElement,
+                sheetContext.Property(nameof(SheetDefinition.RepeatHeaderRows))
+            );
+
+            // 只指定範圍而未寫 IsRepeatHeaderRowsEnabled 時視為啟用，與 SetRepeatHeaderRows 一致
+            if (!hasRepeatHeaderRowsEnabled) {
+                sheet.IsRepeatHeaderRowsEnabled = true;
+            }
+        }
+
         if (sheetElement.TryGetPropertyIgnoreCase("ColumnWidths", out JsonElement columnWidthsElement)) {
             PopulateColumnWidths(sheet, columnWidthsElement, sheetContext.Property("ColumnWidths"));
         }
@@ -567,7 +622,15 @@ public sealed class SpreadsheetDocument {
                 .Property(nameof(SheetDefinition.Templates))
                 .Index(templateIndex++)
                 .WithStyleResolver(styleResolver);
-            sheet.AddTemplate(CreateTemplate(templateElement, templateContext));
+            ISheetTemplate template = CreateTemplate(templateElement, templateContext);
+
+            // 在此處理而不經過模板 parser，內建與自訂 parser 產生的模板都適用
+            bool startsOnNewPage = templateElement.TryGetPropertyIgnoreCase(
+                JsonPropertyNames.StartsOnNewPage, out JsonElement startsOnNewPageElement
+            )
+                && startsOnNewPageElement.ValueKind != JsonValueKind.Null
+                && startsOnNewPageElement.GetBooleanValue(templateContext.Property(JsonPropertyNames.StartsOnNewPage));
+            sheet.AddTemplate(template, startsOnNewPage);
         }
     }
 
@@ -660,6 +723,54 @@ public sealed class SpreadsheetDocument {
                 pageSettingsContext.Property(nameof(PageSettings.PaperSize))
             );
         }
+
+        if (pageSettingsElement.TryGetPropertyIgnoreCase(
+            nameof(PageSettings.FitToPagesWide), out JsonElement fitToPagesWideElement
+        )) {
+            pageSettings.FitToPagesWide = ParseFitToPagesWide(
+                fitToPagesWideElement,
+                pageSettingsContext.Property(nameof(PageSettings.FitToPagesWide))
+            );
+        }
+    }
+
+    private static RowRange ParseRowRange(JsonElement element, JsonParseContext context) {
+        if (element.ValueKind != JsonValueKind.Object) {
+            throw JsonParseExceptionFactory.InvalidType(context, "a JSON object");
+        }
+
+        JsonParseContext rowContext = context.Property(nameof(RowRange.Row));
+        JsonParseContext rowSpanContext = context.Property(nameof(RowRange.RowSpan));
+        if (!element.TryGetPropertyIgnoreCase(nameof(RowRange.Row), out JsonElement rowElement)) {
+            throw JsonParseExceptionFactory.MissingRequiredProperty(rowContext);
+        }
+        if (!element.TryGetPropertyIgnoreCase(nameof(RowRange.RowSpan), out JsonElement rowSpanElement)) {
+            throw JsonParseExceptionFactory.MissingRequiredProperty(rowSpanContext);
+        }
+
+        int row = rowElement.GetInt32Value(rowContext);
+        if (row < 0) {
+            throw JsonParseExceptionFactory.InvalidValue(rowContext, "must be greater than or equal to 0.");
+        }
+
+        int rowSpan = rowSpanElement.GetInt32Value(rowSpanContext);
+        if (rowSpan < 1) {
+            throw JsonParseExceptionFactory.InvalidValue(rowSpanContext, "must be greater than or equal to 1.");
+        }
+
+        return new RowRange(row, rowSpan);
+    }
+
+    private static int? ParseFitToPagesWide(JsonElement element, JsonParseContext context) {
+        if (element.ValueKind == JsonValueKind.Null) {
+            return null;
+        }
+
+        int pagesWide = element.GetInt32Value(context);
+        // 先驗證再指派，避免 PageSettings 的 setter 拋出 ArgumentOutOfRangeException
+        return pagesWide >= 1
+            ? pagesWide
+            : throw JsonParseExceptionFactory.InvalidValue(context, "must be greater than or equal to 1.");
     }
 
     private static ISheetTemplate CreateTemplate(JsonElement templateElement, JsonParseContext templateContext) {

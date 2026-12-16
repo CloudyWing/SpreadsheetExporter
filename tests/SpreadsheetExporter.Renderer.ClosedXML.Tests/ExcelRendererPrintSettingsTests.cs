@@ -1,0 +1,450 @@
+using System.IO.Compression;
+using System.Xml.Linq;
+using ClosedXML.Excel;
+using CloudyWing.SpreadsheetExporter.Templates;
+using CloudyWing.SpreadsheetExporter.Templates.Grid;
+using CloudyWing.SpreadsheetExporter.Templates.RecordSet;
+
+namespace CloudyWing.SpreadsheetExporter.Renderer.ClosedXML.Tests;
+
+[TestFixture]
+internal sealed class ExcelRendererPrintSettingsTests {
+    private static readonly XNamespace MainNamespace = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+
+    [Test]
+    public void Render_FitToPagesWideIsOne_ShouldWriteFitToPageAndUnlimitedHeight() {
+        byte[] bytes = Export(sheet => sheet.ConfigurePageSettings(x => x.FitToPagesWide = 1));
+
+        XElement? pageSetUpPr = GetSheetPart(bytes).Root!.Element(MainNamespace + "sheetPr")?.Element(MainNamespace + "pageSetUpPr");
+        XElement pageSetup = GetPageSetup(bytes);
+        using XLWorkbook workbook = Load(bytes);
+        IXLPageSetup pageSetupApi = workbook.Worksheet(1).PageSetup;
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(pageSetUpPr?.Attribute("fitToPage")?.Value, Is.EqualTo("1"));
+            Assert.That(pageSetup.Attribute("fitToHeight")?.Value, Is.EqualTo("0"));
+            Assert.That(pageSetupApi.PagesWide, Is.EqualTo(1));
+            Assert.That(pageSetupApi.PagesTall, Is.EqualTo(0));
+        }
+    }
+
+    [Test]
+    public void Render_FitToPagesWideIsTwo_ShouldWriteFitToWidth() {
+        byte[] bytes = Export(sheet => sheet.ConfigurePageSettings(x => x.FitToPagesWide = 2));
+
+        XElement pageSetup = GetPageSetup(bytes);
+        using XLWorkbook workbook = Load(bytes);
+        IXLPageSetup pageSetupApi = workbook.Worksheet(1).PageSetup;
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(pageSetup.Attribute("fitToWidth")?.Value, Is.EqualTo("2"));
+            Assert.That(pageSetup.Attribute("fitToHeight")?.Value, Is.EqualTo("0"));
+            Assert.That(pageSetupApi.PagesWide, Is.EqualTo(2));
+            Assert.That(pageSetupApi.PagesTall, Is.EqualTo(0));
+        }
+    }
+
+    [Test]
+    public void Render_FitToPagesWideWithLandscape_ShouldKeepOrientation() {
+        byte[] bytes = Export(sheet => sheet.ConfigurePageSettings(x => {
+            x.PageOrientation = PageOrientation.Landscape;
+            x.FitToPagesWide = 1;
+        }));
+
+        XElement pageSetup = GetPageSetup(bytes);
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(pageSetup.Attribute("orientation")?.Value, Is.EqualTo("landscape"));
+            Assert.That(pageSetup.Attribute("fitToHeight")?.Value, Is.EqualTo("0"));
+        }
+    }
+
+    [Test]
+    public void Render_FitToPagesWideNotSet_ShouldKeepDefaultScale() {
+        byte[] bytes = Export(_ => { });
+
+        XElement? pageSetUpPr = GetSheetPart(bytes).Root!.Element(MainNamespace + "sheetPr")?.Element(MainNamespace + "pageSetUpPr");
+        XElement pageSetup = GetPageSetup(bytes);
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(pageSetUpPr?.Attribute("fitToPage"), Is.Null);
+            Assert.That(pageSetup.Attribute("scale")?.Value, Is.EqualTo("100"));
+            Assert.That(pageSetup.Attribute("fitToHeight"), Is.Null);
+            Assert.That(pageSetup.Attribute("fitToWidth"), Is.Null);
+        }
+    }
+
+    [Test]
+    public void Render_FitToPagesWideFromJson_ShouldMatchCodeConfiguration() {
+        SpreadsheetManager.SetRenderer(static () => new ExcelRenderer());
+        string json = """
+            [
+              {
+                "SheetName": "Sheet1",
+                "PageSettings": { "PageOrientation": "Landscape", "FitToPagesWide": 2 },
+                "Templates": [ { "Type": "Grid", "Rows": [ { "Cells": [ { "Value": "Title" } ] } ] } ]
+              }
+            ]
+            """;
+
+        byte[] fromJson = SpreadsheetDocument.FromJson(json).Export();
+        byte[] fromCode = Export(sheet => sheet.ConfigurePageSettings(x => {
+            x.PageOrientation = PageOrientation.Landscape;
+            x.FitToPagesWide = 2;
+        }));
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(GetPageSetup(fromJson).Attribute("fitToWidth")?.Value, Is.EqualTo("2"));
+            Assert.That(GetPageSetupAttributes(fromJson), Is.EqualTo(GetPageSetupAttributes(fromCode)));
+            Assert.That(GetFitToPage(fromJson), Is.EqualTo(GetFitToPage(fromCode)));
+        }
+    }
+
+    [Test]
+    public void Render_RepeatHeaderRowsInferredFromTable_ShouldWritePrintTitlesAfterTitleRows() {
+        byte[] bytes = ExportDocument(document => {
+            SheetDefinition sheet = document.CreateSheet("Sheet1");
+            sheet.AddTemplate(CreateGrid(2)).AddTemplate(CreateTwoLevelRecordSet()).SetRepeatHeaderRowsEnabled();
+        });
+
+        XElement printTitles = GetPrintTitles(bytes).Single();
+        using XLWorkbook workbook = Load(bytes);
+        IXLPageSetup pageSetup = workbook.Worksheet(1).PageSetup;
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(printTitles.Attribute("localSheetId")?.Value, Is.EqualTo("0"));
+            Assert.That(printTitles.Value, Does.Match(@"^Sheet1!\$?3:\$?4$"));
+            Assert.That(pageSetup.FirstRowToRepeatAtTop, Is.EqualTo(3));
+            Assert.That(pageSetup.LastRowToRepeatAtTop, Is.EqualTo(4));
+        }
+    }
+
+    [Test]
+    public void Render_RepeatHeaderRowsSpecified_ShouldWriteSpecifiedRows() {
+        byte[] bytes = ExportDocument(document => {
+            SheetDefinition sheet = document.CreateSheet("Sheet1");
+            sheet.AddTemplate(CreateGrid(2)).AddTemplate(CreateRecordSet()).SetRepeatHeaderRows(new RowRange(1, 2));
+        });
+
+        using XLWorkbook workbook = Load(bytes);
+        IXLPageSetup pageSetup = workbook.Worksheet(1).PageSetup;
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(GetPrintTitles(bytes), Has.Count.EqualTo(1));
+            Assert.That(pageSetup.FirstRowToRepeatAtTop, Is.EqualTo(2));
+            Assert.That(pageSetup.LastRowToRepeatAtTop, Is.EqualTo(3));
+        }
+    }
+
+    [Test]
+    public void Render_RepeatHeaderRowsOnSecondSheet_ShouldScopePrintTitlesToThatSheet() {
+        byte[] bytes = ExportDocument(document => {
+            document.CreateSheet("First").AddTemplate(CreateRecordSet());
+            document.CreateSheet("Second").AddTemplate(CreateRecordSet()).SetRepeatHeaderRowsEnabled();
+        });
+
+        using XLWorkbook workbook = Load(bytes);
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(GetPrintTitles(bytes).Single().Attribute("localSheetId")?.Value, Is.EqualTo("1"));
+            Assert.That(workbook.Worksheet("First").PageSetup.FirstRowToRepeatAtTop, Is.Zero);
+            Assert.That(workbook.Worksheet("Second").PageSetup.FirstRowToRepeatAtTop, Is.EqualTo(1));
+        }
+    }
+
+    [Test]
+    public void Render_RepeatHeaderRowsNotEnabled_ShouldNotWritePrintTitles() {
+        byte[] bytes = ExportDocument(document => {
+            document.CreateSheet("Sheet1").AddTemplate(CreateRecordSet());
+        });
+
+        Assert.That(GetPrintTitles(bytes), Is.Empty);
+    }
+
+    [Test]
+    public void Render_RepeatHeaderRowsEnabledWithoutTableInSheet_ShouldNotWritePrintTitles() {
+        byte[] bytes = ExportDocument(document => {
+            document.CreateSheet("Sheet1").AddTemplate(CreateGrid(1)).SetRepeatHeaderRowsEnabled();
+        });
+
+        Assert.That(GetPrintTitles(bytes), Is.Empty);
+    }
+
+    [Test]
+    public void Render_RepeatHeaderRowsEnabledWithTableInsideMergedTemplate_ShouldNotWritePrintTitles() {
+        byte[] bytes = ExportDocument(document => {
+            document.CreateSheet("Sheet1")
+                .AddTemplate(new MergedTemplate([CreateRecordSet()]))
+                .SetRepeatHeaderRowsEnabled();
+        });
+
+        Assert.That(GetPrintTitles(bytes), Is.Empty);
+    }
+
+    [Test]
+    public void Render_RepeatHeaderRowsEnabledWithRecordSetWithoutColumns_ShouldNotWritePrintTitles() {
+        byte[] bytes = ExportDocument(document => {
+            document.CreateSheet("Sheet1")
+                .AddTemplate(new RecordSetTemplate<(int Id, string Name)>([(1, "A")]))
+                .SetRepeatHeaderRowsEnabled();
+        });
+
+        Assert.That(GetPrintTitles(bytes), Is.Empty);
+    }
+
+    [TestCase(-1, 1)]
+    [TestCase(0, 0)]
+    public void Render_RepeatHeaderRowsInvalidRange_ShouldSkipPrintTitlesWithoutThrowing(int row, int rowSpan) {
+        SpreadsheetDocument document = new(new ExcelRenderer());
+        document.CreateSheet("Sheet1").AddTemplate(CreateRecordSet()).SetRepeatHeaderRows(new RowRange(row, rowSpan));
+
+        byte[]? bytes = null;
+        Assert.DoesNotThrow(() => bytes = document.Export());
+
+        Assert.That(GetPrintTitles(bytes!), Is.Empty);
+    }
+
+    [Test]
+    public void Render_RepeatHeaderRowsFromJson_ShouldMatchCodeConfiguration() {
+        SpreadsheetManager.SetRenderer(static () => new ExcelRenderer());
+        string json = """
+            [
+              {
+                "SheetName": "Sheet1",
+                "RepeatHeaderRows": { "Row": 1, "RowSpan": 2 },
+                "Templates": [ { "Type": "Grid", "Rows": [ { "Cells": [ { "Value": "Title", "RowSpan": 3 } ] } ] } ]
+              }
+            ]
+            """;
+
+        byte[] fromJson = SpreadsheetDocument.FromJson(json).Export();
+        byte[] fromCode = ExportDocument(document => {
+            document.CreateSheet("Sheet1")
+                .AddTemplate(CreateGrid(3))
+                .SetRepeatHeaderRows(new RowRange(1, 2));
+        });
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(GetPrintTitles(fromJson).Single().Value, Does.Match(@"^Sheet1!\$?2:\$?3$"));
+            Assert.That(GetPrintTitles(fromJson).Single().Value, Is.EqualTo(GetPrintTitles(fromCode).Single().Value));
+        }
+    }
+
+    [Test]
+    public void Render_TemplatesStartOnNewPage_ShouldWriteManualRowBreaksBeforeMarkedTemplates() {
+        byte[] bytes = ExportDocument(document => {
+            document.CreateSheet("Sheet1")
+                .AddTemplate(CreateGrid(2))
+                .AddTemplate(CreateGrid(5), true)
+                .AddTemplate(CreateGrid(4), true);
+        });
+
+        XElement rowBreaks = GetRowBreaks(bytes)!;
+        using XLWorkbook workbook = Load(bytes);
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(rowBreaks.Attribute("count")?.Value, Is.EqualTo("2"));
+            Assert.That(rowBreaks.Attribute("manualBreakCount")?.Value, Is.EqualTo("2"));
+            Assert.That(
+                rowBreaks.Elements(MainNamespace + "brk").Select(x => x.Attribute("id")?.Value),
+                Is.EqualTo(new[] { "2", "7" })
+            );
+            Assert.That(rowBreaks.Elements(MainNamespace + "brk").Select(x => x.Attribute("man")?.Value), Is.All.EqualTo("1"));
+            Assert.That(workbook.Worksheet(1).PageSetup.RowBreaks, Is.EqualTo(new[] { 2, 7 }));
+        }
+    }
+
+    [Test]
+    public void Render_RecordSetsStartOnNewPage_ShouldBreakAtExpandedFirstRowOfEachRecordSet() {
+        byte[] bytes = ExportDocument(document => {
+            document.CreateSheet("Sheet1")
+                .AddTemplate(CreateGrid(2))
+                .AddTemplate(CreateRecordSet(), true)
+                .AddTemplate(CreateRecordSet(), true);
+        });
+
+        using XLWorkbook workbook = Load(bytes);
+
+        // 標題 Grid 2 列，每個 RecordSet 為 1 列標題加 2 列資料
+        Assert.That(workbook.Worksheet(1).PageSetup.RowBreaks, Is.EqualTo(new[] { 2, 5 }));
+    }
+
+    [Test]
+    public void Render_OnlyFirstTemplateStartsOnNewPage_ShouldNotWriteRowBreaks() {
+        byte[] bytes = ExportDocument(document => {
+            document.CreateSheet("Sheet1").AddTemplate(CreateGrid(2), true).AddTemplate(CreateGrid(2));
+        });
+
+        Assert.That(GetRowBreaks(bytes), Is.Null);
+    }
+
+    [Test]
+    public void Render_NoTemplateStartsOnNewPage_ShouldNotWriteRowBreaks() {
+        byte[] bytes = ExportDocument(document => {
+            document.CreateSheet("Sheet1").AddTemplate(CreateGrid(2)).AddTemplate(CreateGrid(2));
+        });
+
+        Assert.That(GetRowBreaks(bytes), Is.Null);
+    }
+
+    [Test]
+    public void Render_EmptyTemplateAtTheEndStartsOnNewPage_ShouldNotWriteRowBreaks() {
+        byte[] bytes = ExportDocument(document => {
+            document.CreateSheet("Sheet1").AddTemplate(CreateGrid(2)).AddTemplate(new GridTemplate(), true);
+        });
+
+        Assert.That(GetRowBreaks(bytes), Is.Null);
+    }
+
+    [Test]
+    public void Render_AdjacentMarkedTemplatesOnSameRow_ShouldWriteSingleBreak() {
+        byte[] bytes = ExportDocument(document => {
+            document.CreateSheet("Sheet1")
+                .AddTemplate(CreateGrid(2))
+                .AddTemplate(new GridTemplate(), true)
+                .AddTemplate(CreateGrid(2), true);
+        });
+
+        XElement rowBreaks = GetRowBreaks(bytes)!;
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(rowBreaks.Attribute("count")?.Value, Is.EqualTo("1"));
+            Assert.That(rowBreaks.Elements(MainNamespace + "brk"), Has.Exactly(1).Items);
+        }
+    }
+
+    [Test]
+    public void Render_ManyPageBreaksOverLimit_ShouldWriteAllBreaksWithoutThrowing() {
+        SpreadsheetDocument document = new(new ExcelRenderer());
+        SheetDefinition sheet = document.CreateSheet("Sheet1");
+        for (int i = 0; i < 1025; i++) {
+            sheet.AddTemplate(CreateGrid(1), i > 0);
+        }
+
+        byte[]? bytes = null;
+        Assert.DoesNotThrow(() => bytes = document.Export());
+
+        Assert.That(GetRowBreaks(bytes!)!.Attribute("count")?.Value, Is.EqualTo("1024"));
+    }
+
+    [Test]
+    public void Render_PageBreaksFromJson_ShouldMatchCodeConfiguration() {
+        SpreadsheetManager.SetRenderer(static () => new ExcelRenderer());
+        string json = """
+            [
+              {
+                "SheetName": "Sheet1",
+                "Templates": [
+                  { "Type": "Grid", "Rows": [ { "Cells": [ { "Value": "A", "RowSpan": 2 } ] } ] },
+                  { "Type": "Grid", "StartsOnNewPage": true, "Rows": [ { "Cells": [ { "Value": "B", "RowSpan": 5 } ] } ] },
+                  { "Type": "Grid", "StartsOnNewPage": true, "Rows": [ { "Cells": [ { "Value": "C", "RowSpan": 4 } ] } ] }
+                ]
+              }
+            ]
+            """;
+
+        byte[] fromJson = SpreadsheetDocument.FromJson(json).Export();
+        byte[] fromCode = ExportDocument(document => {
+            document.CreateSheet("Sheet1")
+                .AddTemplate(CreateGrid(2))
+                .AddTemplate(CreateGrid(5), true)
+                .AddTemplate(CreateGrid(4), true);
+        });
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(GetRowBreakIds(fromJson), Is.EqualTo(new[] { "2", "7" }));
+            Assert.That(GetRowBreakIds(fromJson), Is.EqualTo(GetRowBreakIds(fromCode)));
+        }
+    }
+
+    [Test]
+    public void Render_PageBreaksWithFitToPagesWide_ShouldWriteBothSettings() {
+        byte[] bytes = ExportDocument(document => {
+            SheetDefinition sheet = document.CreateSheet("Sheet1");
+            sheet.AddTemplate(CreateGrid(2)).AddTemplate(CreateGrid(2), true);
+            sheet.ConfigurePageSettings(x => x.FitToPagesWide = 1);
+        });
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(GetRowBreakIds(bytes), Is.EqualTo(new[] { "2" }));
+            Assert.That(GetFitToPage(bytes), Is.EqualTo("1"));
+        }
+    }
+
+    private static XElement? GetRowBreaks(byte[] bytes) {
+        return GetSheetPart(bytes).Root!.Element(MainNamespace + "rowBreaks");
+    }
+
+    private static string?[] GetRowBreakIds(byte[] bytes) {
+        return [.. GetRowBreaks(bytes)?.Elements(MainNamespace + "brk").Select(x => x.Attribute("id")?.Value) ?? []];
+    }
+
+    private static byte[] ExportDocument(Action<SpreadsheetDocument> configure) {
+        SpreadsheetDocument document = new(new ExcelRenderer());
+        configure(document);
+        return document.Export();
+    }
+
+    private static GridTemplate CreateGrid(int rowCount) {
+        return new GridTemplate().CreateCell("Title", columnSpan: 2, rowSpan: rowCount);
+    }
+
+    private static RecordSetTemplate<(int Id, string Name)> CreateRecordSet() {
+        RecordSetTemplate<(int Id, string Name)> template = new([(1, "A"), (2, "B")]);
+        template.Columns
+            .Add("Id", x => x.Id)
+            .Add("Name", x => x.Name);
+        return template;
+    }
+
+    private static RecordSetTemplate<(int Id, string Name)> CreateTwoLevelRecordSet() {
+        RecordSetTemplate<(int Id, string Name)> template = new([(1, "A"), (2, "B")]);
+        template.Columns.Add("Group");
+        template.Columns.GetLastColumn().ChildColumns
+            .Add("Id", x => x.Id)
+            .Add("Name", x => x.Name);
+        return template;
+    }
+
+    private static List<XElement> GetPrintTitles(byte[] bytes) {
+        return [.. GetSheetPart(bytes, "xl/workbook.xml").Descendants(MainNamespace + "definedName")
+            .Where(x => x.Attribute("name")?.Value == "_xlnm.Print_Titles")];
+    }
+
+    private static byte[] Export(Action<SheetDefinition> configure) {
+        SpreadsheetDocument document = new(new ExcelRenderer());
+        SheetDefinition sheet = document.CreateSheet("Sheet1");
+        sheet.AddTemplate(new GridTemplate().CreateCell("Title"));
+        configure(sheet);
+        return document.Export();
+    }
+
+    private static XDocument GetSheetPart(byte[] bytes, string partName = "xl/worksheets/sheet1.xml") {
+        using MemoryStream stream = new(bytes);
+        using ZipArchive archive = new(stream, ZipArchiveMode.Read);
+        ZipArchiveEntry entry = archive.GetEntry(partName)
+            ?? throw new InvalidOperationException($"Part '{partName}' was not found in the workbook.");
+        using Stream entryStream = entry.Open();
+        return XDocument.Load(entryStream);
+    }
+
+    private static XElement GetPageSetup(byte[] bytes) {
+        return GetSheetPart(bytes).Root!.Element(MainNamespace + "pageSetup")
+            ?? throw new InvalidOperationException("The worksheet does not contain pageSetup.");
+    }
+
+    private static string[] GetPageSetupAttributes(byte[] bytes) {
+        return [.. GetPageSetup(bytes).Attributes().Select(x => $"{x.Name.LocalName}={x.Value}").Order()];
+    }
+
+    private static string? GetFitToPage(byte[] bytes) {
+        return GetSheetPart(bytes).Root!
+            .Element(MainNamespace + "sheetPr")?
+            .Element(MainNamespace + "pageSetUpPr")?
+            .Attribute("fitToPage")?.Value;
+    }
+
+    private static XLWorkbook Load(byte[] bytes) {
+        return new XLWorkbook(new MemoryStream(bytes));
+    }
+}

@@ -21,3 +21,31 @@ const CloudyWing.SpreadsheetExporter.LayoutDiagnosticCodes.HyperlinkTargetSheetN
 CloudyWing.SpreadsheetExporter.Templates.RecordSet.RecordSetColumnCollection<T>.ColumnGeneratorConfigurator<TRecord, TContext>.UseHyperlink(System.Func<TContext!, CloudyWing.SpreadsheetExporter.CellHyperlink?>! hyperlinkGenerator) -> void
 CloudyWing.SpreadsheetExporter.Templates.DataTable.DataTableColumn.FieldHyperlinkGenerator.get -> System.Func<CloudyWing.SpreadsheetExporter.Templates.DataTable.DataRowContext!, CloudyWing.SpreadsheetExporter.CellHyperlink?>?
 CloudyWing.SpreadsheetExporter.Templates.DataTable.DataTableColumn.FieldHyperlinkGenerator.set -> void
+CloudyWing.SpreadsheetExporter.PageSettings.FitToPagesWide.get -> int?
+CloudyWing.SpreadsheetExporter.PageSettings.FitToPagesWide.set -> void
+CloudyWing.SpreadsheetExporter.RowRange
+CloudyWing.SpreadsheetExporter.RowRange.Deconstruct(out int Row, out int RowSpan) -> void
+CloudyWing.SpreadsheetExporter.RowRange.Equals(CloudyWing.SpreadsheetExporter.RowRange other) -> bool
+CloudyWing.SpreadsheetExporter.RowRange.IsValid.get -> bool
+CloudyWing.SpreadsheetExporter.RowRange.LastRow.get -> int
+CloudyWing.SpreadsheetExporter.RowRange.Row.get -> int
+CloudyWing.SpreadsheetExporter.RowRange.Row.init -> void
+CloudyWing.SpreadsheetExporter.RowRange.RowRange() -> void
+CloudyWing.SpreadsheetExporter.RowRange.RowRange(int Row, int RowSpan) -> void
+CloudyWing.SpreadsheetExporter.RowRange.RowSpan.get -> int
+CloudyWing.SpreadsheetExporter.RowRange.RowSpan.init -> void
+override CloudyWing.SpreadsheetExporter.RowRange.GetHashCode() -> int
+static CloudyWing.SpreadsheetExporter.RowRange.operator !=(CloudyWing.SpreadsheetExporter.RowRange left, CloudyWing.SpreadsheetExporter.RowRange right) -> bool
+static CloudyWing.SpreadsheetExporter.RowRange.operator ==(CloudyWing.SpreadsheetExporter.RowRange left, CloudyWing.SpreadsheetExporter.RowRange right) -> bool
+~override CloudyWing.SpreadsheetExporter.RowRange.Equals(object obj) -> bool
+~override CloudyWing.SpreadsheetExporter.RowRange.ToString() -> string
+CloudyWing.SpreadsheetExporter.SheetDefinition.IsRepeatHeaderRowsEnabled.get -> bool
+CloudyWing.SpreadsheetExporter.SheetDefinition.IsRepeatHeaderRowsEnabled.set -> void
+CloudyWing.SpreadsheetExporter.SheetDefinition.RepeatHeaderRows.get -> CloudyWing.SpreadsheetExporter.RowRange?
+CloudyWing.SpreadsheetExporter.SheetDefinition.RepeatHeaderRows.set -> void
+CloudyWing.SpreadsheetExporter.SheetDefinition.SetRepeatHeaderRows(CloudyWing.SpreadsheetExporter.RowRange rows) -> CloudyWing.SpreadsheetExporter.SheetDefinition!
+CloudyWing.SpreadsheetExporter.SheetDefinition.SetRepeatHeaderRowsEnabled(bool enabled = true) -> CloudyWing.SpreadsheetExporter.SheetDefinition!
+CloudyWing.SpreadsheetExporter.SheetLayout.RepeatHeaderRows.get -> CloudyWing.SpreadsheetExporter.RowRange?
+CloudyWing.SpreadsheetExporter.SheetDefinition.AddTemplate(CloudyWing.SpreadsheetExporter.Templates.ISheetTemplate! template, bool startsOnNewPage) -> CloudyWing.SpreadsheetExporter.SheetDefinition!
+CloudyWing.SpreadsheetExporter.SheetLayout.PageBreakRows.get -> System.Collections.Generic.IReadOnlyList<int>!
+const CloudyWing.SpreadsheetExporter.LayoutDiagnosticCodes.TooManyPageBreaks = "SE-LAYOUT-008" -> string!

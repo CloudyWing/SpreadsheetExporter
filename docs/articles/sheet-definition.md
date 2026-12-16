@@ -50,12 +50,66 @@ sheet
 ```csharp
 sheet.PageSettings.PageOrientation = PageOrientation.Landscape;
 sheet.PageSettings.PaperSize = PaperSize.A4;
+sheet.PageSettings.FitToPagesWide = 1;
 ```
 
 **PageOrientation 選項：**
 
 - `Portrait` - 直向（預設）
 - `Landscape` - 橫向
+
+**FitToPagesWide：**
+
+將列印縮放為指定的頁寬，高度不限制，頁數由內容長度決定。設為 `1` 時，所有欄位印在同一頁寬內。值必須大於等於 1，設定小於 1 的值會拋出 `ArgumentOutOfRangeException`。設為 `null`（預設）時不調整列印縮放。
+
+## 重複標題列
+
+表格跨頁列印時，每一頁的頂端重複顯示標題列。啟用方式有兩種：
+
+```csharp
+// 自動判定：以第一個表格 template 的標題列為重複範圍
+sheet.SetRepeatHeaderRowsEnabled();
+
+// 指定範圍：Row 為零基列索引，RowSpan 為列數
+sheet.SetRepeatHeaderRows(new RowRange(Row: 2, RowSpan: 1));
+```
+
+重複範圍依下列順序決定：
+
+1. 以 `SetRepeatHeaderRows(RowRange)` 或 `RepeatHeaderRows` 屬性指定的範圍。直接指派 `RepeatHeaderRows` 屬性時，需另外啟用 `IsRepeatHeaderRowsEnabled`。
+2. 啟用 `IsRepeatHeaderRowsEnabled` 而未指定範圍時，使用工作表直接加入的第一個 `RecordSetTemplate<T>` 或 `DataTableTemplate` 的標題列，上方的標題 Grid 不會被包含。`RecordSetTemplate<T>` 有多層欄位標題時，標題列涵蓋全部層級。
+
+找不到表格 template，或表格沒有欄位時，不產生重複標題列。`SetRepeatHeaderRows` 會同時啟用重複標題列。指定的範圍無效時，`GetLayoutDiagnostics()` 會回報 `InvalidCellRange`。
+
+自訂 renderer 透過 `SheetLayout.RepeatHeaderRows` 取得判定結果，值為 `null` 時不需套用重複標題列。指定的範圍無效時會原樣傳入，renderer 套用前應檢查 `RowRange.IsValid`。
+
+限制如下：
+
+- 每個工作表只有一組重複標題列，每一頁都會重複。
+- 範圍判定只看工作表直接加入的 templates，`MergedTemplate` 內的表格需以 `SetRepeatHeaderRows` 指定。
+
+## 手動分頁
+
+`AddTemplate(template, startsOnNewPage: true)` 讓該 template 從新的一頁開始列印：
+
+```csharp
+sheet
+    .AddTemplate(summaryTemplate)
+    .AddTemplate(detailTemplate, startsOnNewPage: true)
+    .AddTemplate(appendixTemplate, startsOnNewPage: true);
+```
+
+自訂 renderer 透過 `SheetLayout.PageBreakRows` 取得分頁位置，內容為零基列索引，每個值代表從該列開始新的一頁。
+
+限制如下：
+
+- 分頁的單位是工作表直接加入的 template。`MergedTemplate` 內的子 template 無法各自標記分頁，JSON 子 template 設定 `StartsOnNewPage` 會回報 `SE-JSON-003`。
+- 第一個 template 本來就在第一頁的頂端，標記不會產生分頁。
+- 每個工作表最多 1024 個手動分頁。超過時 `GetLayoutDiagnostics()` 會回報 `SE-LAYOUT-008`，所有匯出方法都會拋出 `SpreadsheetLayoutException`，不產生檔案，因為 Excel 會把超過上限的檔案判定為損毀，修復後移除全部手動分頁。
+
+### 縮放為指定頁寬與手動分頁並用
+
+函式庫允許同時設定 `FitToPagesWide` 與手動分頁。`FitToPagesWide` 只限制頁寬、高度不限，Excel 列印時仍依手動分頁換頁。
 
 ## 凍結窗格與自動篩選
 

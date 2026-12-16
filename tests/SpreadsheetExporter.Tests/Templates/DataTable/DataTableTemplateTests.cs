@@ -24,6 +24,11 @@ namespace CloudyWing.SpreadsheetExporter.Tests.Templates.DataTable {
         }
 
         [Test]
+        public void HeaderRowSpan_ShouldBeOne() {
+            Assert.That(((ITableTemplate)template).HeaderRowSpan, Is.EqualTo(1));
+        }
+
+        [Test]
         public void Constructor_NullDataTable_ThrowsArgumentNullException() {
             Assert.Throws<ArgumentNullException>(() => new DataTableTemplate(null!));
         }

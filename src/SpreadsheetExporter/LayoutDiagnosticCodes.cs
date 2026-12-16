@@ -43,6 +43,12 @@ public static class LayoutDiagnosticCodes {
     public const string HyperlinkTargetSheetNotFound = "SE-LAYOUT-007";
 
     /// <summary>
+    /// Indicates that a sheet has more manual page breaks than a worksheet can hold. The limit is 1024.
+    /// Exporting a document that contains such a sheet throws <see cref="Exceptions.SpreadsheetLayoutException"/>.
+    /// </summary>
+    public const string TooManyPageBreaks = "SE-LAYOUT-008";
+
+    /// <summary>
     /// Indicates that the renderer does not support a feature used by the document.
     /// </summary>
     public const string UnsupportedRendererCapability = "SE-RENDERER-001";

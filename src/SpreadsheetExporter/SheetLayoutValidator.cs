@@ -7,6 +7,7 @@ namespace CloudyWing.SpreadsheetExporter;
 
 internal static class SheetLayoutValidator {
     private const int MaxSheetNameLength = 31;
+    private const int MaxManualPageBreaks = 1024;
     private static readonly char[] InvalidSheetNameChars = ['[', ']', ':', '*', '?', '/', '\\'];
 
     internal static IReadOnlyList<LayoutDiagnostic> GetDiagnostics(IReadOnlyList<SheetDefinition> sheets) {
@@ -53,15 +54,18 @@ internal static class SheetLayoutValidator {
     ) {
         Dictionary<Point, OccupiedCell> occupiedPoints = [];
         HashSet<string> reportedTargets = new(StringComparer.OrdinalIgnoreCase);
+        List<TemplateLayout> resolvedLayouts = [];
         int rowOffset = 0;
 
         AppendSheetNameDiagnostics(diagnostics, sheetNameIndexes, sheet, sheetIndex);
         AppendColumnWidthDiagnostics(diagnostics, sheet, sheetIndex);
         AppendAutoFilterDiagnostics(diagnostics, sheet, sheetIndex);
+        AppendRepeatHeaderRowsDiagnostics(diagnostics, sheet, sheetIndex);
 
         for (int templateIndex = 0; templateIndex < sheet.Templates.Count; templateIndex++) {
             ISheetTemplate template = sheet.Templates[templateIndex];
             TemplateLayout layout = templateLayouts?[templateIndex] ?? template.GetLayout();
+            resolvedLayouts.Add(layout);
             CellSource source = CreateSource(sheet, sheetIndex, templateIndex, template);
 
             AppendRowHeightDiagnostics(diagnostics, layout, rowOffset, source);
@@ -71,6 +75,46 @@ internal static class SheetLayoutValidator {
 
             rowOffset += layout.RowSpan;
         }
+
+        AppendPageBreakDiagnostics(diagnostics, sheet, sheetIndex, resolvedLayouts);
+    }
+
+    private static void AppendPageBreakDiagnostics(
+        List<LayoutDiagnostic> diagnostics,
+        SheetDefinition sheet,
+        int sheetIndex,
+        IReadOnlyList<TemplateLayout> templateLayouts
+    ) {
+        int pageBreakCount = SheetLayout.GetPageBreakRows(sheet, templateLayouts).Count;
+        LayoutDiagnostic? diagnostic = CreateTooManyPageBreaksDiagnostic(sheet, sheetIndex, pageBreakCount);
+        if (diagnostic is not null) {
+            diagnostics.Add(diagnostic);
+        }
+    }
+
+    /// <summary>
+    /// Creates the diagnostic reported when a sheet has more manual page breaks than a worksheet can hold.
+    /// </summary>
+    /// <param name="sheet">The sheet that owns the page breaks.</param>
+    /// <param name="sheetIndex">The zero-based index of the sheet in the document.</param>
+    /// <param name="pageBreakCount">The number of manual page breaks of the sheet.</param>
+    /// <returns>The diagnostic, or <see langword="null"/> when the count does not exceed the limit.</returns>
+    internal static LayoutDiagnostic? CreateTooManyPageBreaksDiagnostic(
+        SheetDefinition sheet, int sheetIndex, int pageBreakCount
+    ) {
+        if (pageBreakCount <= MaxManualPageBreaks) {
+            return null;
+        }
+
+        return new LayoutDiagnostic(
+            LayoutDiagnosticCodes.TooManyPageBreaks,
+            $"Sheet '{sheet.SheetName}' has {pageBreakCount} manual page breaks, "
+            + $"which exceeds the limit of {MaxManualPageBreaks}.",
+            null,
+            new CellSource(
+                sheetIndex, sheet.SheetName, -1, nameof(SheetDefinition), $"Sheets[{sheetIndex}].Templates"
+            )
+        );
     }
 
     private static void AppendSheetNameDiagnostics(
@@ -145,6 +189,23 @@ internal static class SheetLayoutValidator {
             $"Auto filter range ({range.Column}, {range.Row}, {range.ColumnSpan}, {range.RowSpan}) is invalid.",
             range,
             new CellSource(sheetIndex, sheet.SheetName, -1, nameof(SheetDefinition), $"Sheets[{sheetIndex}].AutoFilterRange")
+        ));
+    }
+
+    private static void AppendRepeatHeaderRowsDiagnostics(
+        List<LayoutDiagnostic> diagnostics, SheetDefinition sheet, int sheetIndex
+    ) {
+        if (sheet.RepeatHeaderRows is not RowRange rows || rows.IsValid) {
+            return;
+        }
+
+        diagnostics.Add(new LayoutDiagnostic(
+            LayoutDiagnosticCodes.InvalidCellRange,
+            $"Repeat header rows ({rows.Row}, {rows.RowSpan}) are invalid.",
+            null,
+            new CellSource(
+                sheetIndex, sheet.SheetName, -1, nameof(SheetDefinition), $"Sheets[{sheetIndex}].RepeatHeaderRows"
+            )
         ));
     }
 

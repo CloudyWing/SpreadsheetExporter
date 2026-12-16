@@ -158,6 +158,8 @@ public class ExcelRenderer : ISpreadsheetRendererWithCapabilities, ISpreadsheetS
         SetColumnWidths(worksheet, context.ColumnWidths);
         SetRowHeights(worksheet, context.RowHeights);
         SetPageSettings(worksheet, context.PageSettings);
+        SetRepeatHeaderRows(worksheet, context);
+        SetPageBreaks(worksheet, context);
         SetFreezePanes(worksheet, context.FreezePanes);
         SetAutoFilter(worksheet, context);
         SetProtection(worksheet, context);
@@ -388,6 +390,27 @@ public class ExcelRenderer : ISpreadsheetRendererWithCapabilities, ISpreadsheetS
             ? XLPageOrientation.Landscape
             : XLPageOrientation.Portrait;
         worksheet.PageSetup.PaperSize = (XLPaperSize)settings.PaperSize.Value;
+
+        if (settings.FitToPagesWide is int pagesWide) {
+            worksheet.PageSetup.FitToPages(pagesWide, 0);
+        }
+    }
+
+    private static void SetRepeatHeaderRows(IXLWorksheet worksheet, SheetLayout context) {
+        // 無效範圍已由版面診斷回報，這裡略過不寫
+        if (context.RepeatHeaderRows is RowRange rows && rows.IsValid) {
+            worksheet.PageSetup.SetRowsToRepeatAtTop(rows.Row + 1, rows.LastRow + 1);
+        }
+    }
+
+    private static void SetPageBreaks(IXLWorksheet worksheet, SheetLayout context) {
+        foreach (int row in context.PageBreakRows) {
+            // ClosedXML 的列號為一基「第 row 列之後換頁」，等於零基第 row 列之前換頁。
+            // 零基列 0 之前不能換頁，ClosedXML 不擋 0 而會寫出 id="0"，因此在這裡再檢查一次
+            if (row > 0) {
+                worksheet.PageSetup.AddHorizontalPageBreak(row);
+            }
+        }
     }
 
     private static void SetFreezePanes(IXLWorksheet worksheet, Point? freezePanes) {

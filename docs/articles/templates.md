@@ -389,6 +389,11 @@ MergedTemplate merged = new MergedTemplate(headerTemplate, dataTemplate, footerT
 sheet.AddTemplate(merged);
 ```
 
+`MergedTemplate` 在列印設定上視為單一 template：
+
+- 啟用重複標題列而未指定範圍時，不會從 `MergedTemplate` 內的表格自動判定，需以 `SheetDefinition.SetRepeatHeaderRows` 指定範圍，見 [重複標題列](sheet-definition.md#重複標題列)。
+- 子 template 無法各自標記從新頁開始。需要分頁時，對整個 `MergedTemplate` 使用 `AddTemplate(merged, startsOnNewPage: true)`，見 [手動分頁](sheet-definition.md#手動分頁)。
+
 ## 自訂 Templates
 
 實作 `ISheetTemplate` 介面可建立可重複使用的自訂 template：

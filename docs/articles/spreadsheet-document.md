@@ -122,18 +122,21 @@ try {
 - 工作表名稱是否符合 Excel 規則（`SE-LAYOUT-005`）：不可空白、最多 31 個字元、不可包含 `[ ] : * ? / \`，也不可以單引號開頭或結尾。
 - 工作表名稱是否重複（`SE-LAYOUT-006`），比對時不分大小寫。
 - 活頁簿內超連結的目標工作表是否存在於同一份文件（`SE-LAYOUT-007`），比對時不分大小寫。同一張來源工作表對同一個不存在的目標只回報一次。
+- 重複標題列的指定範圍是否有效（`SE-LAYOUT-001`），超出工作表上限 1,048,576 列的範圍也視為無效。
+- 手動分頁數量是否超過工作表上限 1024（`SE-LAYOUT-008`）。
 
 診斷代碼定義於 `LayoutDiagnosticCodes`：
 
 | 代碼 | 常數 | 說明 |
 | --- | --- | --- |
-| `SE-LAYOUT-001` | `InvalidCellRange` | 儲存格 range 座標或大小無效 |
+| `SE-LAYOUT-001` | `InvalidCellRange` | 儲存格 range 或重複標題列範圍的座標或大小無效 |
 | `SE-LAYOUT-002` | `OverlappingCellRange` | 儲存格 range 重疊 |
 | `SE-LAYOUT-003` | `ValueAndFormulaConflict` | 同時定義 value 與 formula |
 | `SE-LAYOUT-004` | `InvalidDimension` | 欄寬或列高無效 |
 | `SE-LAYOUT-005` | `InvalidSheetName` | 工作表名稱不符合 Excel 規則 |
 | `SE-LAYOUT-006` | `DuplicateSheetName` | 工作表名稱重複（不分大小寫） |
 | `SE-LAYOUT-007` | `HyperlinkTargetSheetNotFound` | 活頁簿內超連結的目標工作表不存在（不分大小寫） |
+| `SE-LAYOUT-008` | `TooManyPageBreaks` | 手動分頁數量超過工作表上限 1024，匯出時一律拋出例外 |
 | `SE-RENDERER-001` | `UnsupportedRendererCapability` | renderer 不支援文件使用的功能，由 `GetRendererCapabilityDiagnostics()` 回報 |
 
 `CreateSheet` 只會在建立時避開重複名稱；透過 `SheetName` 或 `SetSheetName` 改名時不會檢查，以便依任意順序調換名稱，請在匯出前以診斷 API 確認。
@@ -154,7 +157,9 @@ byte[] bytes = document.Export(new ExportOptions {
 | `ValidateLayout` | `false` | render 前檢查 `GetLayoutDiagnostics()` 的診斷 |
 | `ValidateCapabilities` | `false` | render 前檢查 `GetRendererCapabilityDiagnostics()` 的診斷 |
 
-發現診斷時拋出 `SpreadsheetLayoutException`，`Diagnostics` 會同時包含版面與 renderer 能力的診斷，且不會呼叫 renderer。啟用驗證時每個 template 的 `GetLayout()` 只計算一次，驗證與 render 共用同一份結果。`ExportOptions.Default` 不做任何驗證，與 `Export()` 相同。`Export(Stream)` 與非同步匯出不提供此選項，需要時請先呼叫 `ValidateLayout()`。
+發現診斷時拋出 `SpreadsheetLayoutException`，`Diagnostics` 會同時包含版面與 renderer 能力的診斷，且不會呼叫 renderer。啟用驗證時每個 template 的 `GetLayout()` 只計算一次，驗證與 render 共用同一份結果。`ExportOptions.Default` 不做選用的驗證，與 `Export()` 相同，手動分頁上限仍會檢查，見下一段。`Export(Stream)` 與非同步匯出不提供此選項，需要時請先呼叫 `ValidateLayout()`。
+
+手動分頁數量超過工作表上限（`SE-LAYOUT-008`）時，不論是否啟用驗證，所有匯出方法都會在呼叫 renderer 前拋出 `SpreadsheetLayoutException`，不寫入 stream，也不建立檔案。Excel 會把超過上限的檔案判定為損毀，修復後移除全部手動分頁。
 
 ## 匯出
 
@@ -315,10 +320,12 @@ JSON Schema 可參考 [`spreadsheet-exporter.schema.json`](../schemas/spreadshee
 | `FreezePanes` | `object` | 凍結窗格設定，需同時提供 `Row` 與 `Column` |
 | `IsAutoFilterEnabled` | `boolean` | 啟用自動篩選 |
 | `ColumnWidths` | `object` / `array` | 欄寬設定，可用索引物件或 `{ Index, Width }` 陣列 |
-| `PageSettings` | `object` | 列印設定，目前支援 `PageOrientation` 與 `PaperSize` |
+| `IsRepeatHeaderRowsEnabled` | `boolean` | 啟用重複標題列；未提供 `RepeatHeaderRows` 時，範圍由第一個表格 template 的標題列判定 |
+| `RepeatHeaderRows` | `object` | 重複標題列的範圍，需同時提供 `Row` 與 `RowSpan`（零基列索引與列數）；未提供 `IsRepeatHeaderRowsEnabled` 時同時啟用重複標題列，`IsRepeatHeaderRowsEnabled` 為 `false` 時維持停用 |
+| `PageSettings` | `object` | 列印設定，支援 `PageOrientation`、`PaperSize` 與 `FitToPagesWide` |
 | `Metadata` | `object` | 附加自訂資料，供 renderer 或擴充邏輯讀取 |
 | `Styles` | `object` | 工作表層級 named styles，供 template 以 style name 引用 |
-| `Templates` | `array` | 工作表上的 template 定義 |
+| `Templates` | `array` | 工作表上的 template 定義，每個 template 可設定 `StartsOnNewPage` |
 
 `FreezePanes` 範例：
 
@@ -349,6 +356,39 @@ JSON Schema 可參考 [`spreadsheet-exporter.schema.json`](../schemas/spreadshee
     { "Index": 1, "Width": 24 }
   ]
 }
+```
+
+列印設定範例。`IsRepeatHeaderRowsEnabled` 與 `RepeatHeaderRows` 的語意見 [重複標題列](sheet-definition.md#重複標題列)。`StartsOnNewPage` 讓該 template 從新的一頁開始，語意見 [手動分頁](sheet-definition.md#手動分頁)：
+
+```json
+[
+  {
+    "SheetName": "Orders",
+    "PageSettings": {
+      "PageOrientation": "Landscape",
+      "FitToPagesWide": 1
+    },
+    "RepeatHeaderRows": { "Row": 1, "RowSpan": 1 },
+    "Templates": [
+      {
+        "Type": "Grid",
+        "Rows": [
+          { "Cells": [ { "Value": "Order Summary" } ] }
+        ]
+      },
+      {
+        "Type": "RecordSet",
+        "StartsOnNewPage": true,
+        "Columns": [
+          { "HeaderText": "Id", "FieldKey": "Id" }
+        ],
+        "Records": [
+          { "Id": 1 }
+        ]
+      }
+    ]
+  }
+]
 ```
 
 ### Grid template 支援欄位
@@ -443,7 +483,7 @@ JSON Schema 可參考 [`spreadsheet-exporter.schema.json`](../schemas/spreadshee
 | `Type` | `string` | 固定為 `Merged` |
 | `Templates` | `array` | 子 template 定義，支援所有已註冊的 JSON template 型別 |
 
-`Merged` 會依子 template 順序垂直堆疊版面，行為與程式碼中的 `MergedTemplate` 一致。
+`Merged` 會依子 template 順序垂直堆疊版面，行為與程式碼中的 `MergedTemplate` 一致。`StartsOnNewPage` 只能設定在直接放入工作表 `Templates` 的 template 上，子 template 設定非 `null` 的值時會回報 `SE-JSON-003`。
 
 ### DataValidation 支援欄位
 
@@ -833,6 +873,8 @@ if (renderer is ISpreadsheetRendererWithCapabilities capableRenderer) {
 
 `SpreadsheetDocument.GetRendererCapabilityDiagnostics()` 可檢查文件是否使用 renderer 未宣告支援的能力。
 此方法只在 renderer 實作 `ISpreadsheetRendererWithCapabilities` 時回傳診斷；既有 renderer 未宣告能力時，診斷結果為空集合。
+
+`SupportsPageSettings` 涵蓋頁面方向、紙張大小、`FitToPagesWide` 縮放為指定頁寬、重複標題列與手動分頁。文件使用其中任一項，而 renderer 未宣告 `SupportsPageSettings` 時，會回報 `SE-RENDERER-001`。
 
 ```csharp
 IReadOnlyList<LayoutDiagnostic> diagnostics = document.GetRendererCapabilityDiagnostics();
