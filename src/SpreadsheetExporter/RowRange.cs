@@ -6,8 +6,6 @@ namespace CloudyWing.SpreadsheetExporter;
 /// <param name="Row">The zero-based starting row.</param>
 /// <param name="RowSpan">The number of rows in the range.</param>
 public readonly record struct RowRange(int Row, int RowSpan) {
-    private const int MaxRowCount = 1048576;
-
     /// <summary>
     /// Gets the zero-based ending row.
     /// </summary>
@@ -19,5 +17,5 @@ public readonly record struct RowRange(int Row, int RowSpan) {
     /// </summary>
     public bool IsValid => Row >= 0
         && RowSpan > 0
-        && (long)Row + RowSpan <= MaxRowCount;
+        && (long)Row + RowSpan <= ExcelWorksheetLimits.MaxRowCount;
 }

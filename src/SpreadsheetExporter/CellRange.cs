@@ -8,9 +8,6 @@ namespace CloudyWing.SpreadsheetExporter;
 /// <param name="ColumnSpan">The number of columns occupied by the range.</param>
 /// <param name="RowSpan">The number of rows occupied by the range.</param>
 public readonly record struct CellRange(int Column, int Row, int ColumnSpan, int RowSpan) {
-    private const int MaxColumnCount = 16384;
-    private const int MaxRowCount = 1048576;
-
     /// <summary>
     /// Gets the zero-based ending column.
     /// </summary>
@@ -29,8 +26,8 @@ public readonly record struct CellRange(int Column, int Row, int ColumnSpan, int
         && Row >= 0
         && ColumnSpan > 0
         && RowSpan > 0
-        && (long)Column + ColumnSpan <= MaxColumnCount
-        && (long)Row + RowSpan <= MaxRowCount;
+        && (long)Column + ColumnSpan <= ExcelWorksheetLimits.MaxColumnCount
+        && (long)Row + RowSpan <= ExcelWorksheetLimits.MaxRowCount;
 
     /// <summary>
     /// Determines whether this range intersects with another range.
