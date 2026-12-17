@@ -208,6 +208,24 @@ internal sealed class ExcelRendererTests {
         Assert.That(RenderAutoFilterAddress(document), Is.EqualTo("$B$1:$B$3"));
     }
 
+    [TestCase(16383, 0, 2, 1)]
+    [TestCase(0, 1048575, 1, 2)]
+    [TestCase(-1, 0, 1, 1)]
+    [TestCase(0, -1, 1, 1)]
+    [TestCase(0, 0, 0, 1)]
+    [TestCase(0, 0, 1, 0)]
+    public void Render_AutoFilterRangeIsInvalid_ShouldSkipAutoFilter(int column, int row, int columnSpan, int rowSpan) {
+        SpreadsheetDocument document = new(new ExcelRenderer());
+        document.CreateSheet("Filter")
+            .SetAutoFilterRange(new CellRange(column, row, columnSpan, rowSpan))
+            .AddTemplate(CreateRecordSetTemplate());
+
+        using MemoryStream stream = new(document.Export());
+        using XLWorkbook workbook = new(stream);
+
+        Assert.That(workbook.Worksheet(1).AutoFilter.IsEnabled, Is.False);
+    }
+
     [Test]
     public void RenderStream_ShouldWriteSameWorkbookAsByteArrayRender() {
         SpreadsheetDocument document = CreateRecordSetDocument();

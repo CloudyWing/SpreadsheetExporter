@@ -867,6 +867,45 @@ internal class SpreadsheetDocumentTests {
     }
 
     [Test]
+    public void GetLayoutDiagnostics_WithCellBeyondWorksheetRowLimit_ShouldReturnInvalidCellRangeDiagnostic() {
+        SpreadsheetDocument sut = new(new FakeRenderer());
+        SheetDefinition sheet = sut.CreateSheet("Diagnostics");
+        sheet.AddTemplate(new StubSheetTemplate(new TemplateLayout(
+            [
+                new Cell {
+                    Point = new Point(0, 1048575),
+                    Size = new Size(1, 2),
+                    ValueGenerator = (_, _) => "A"
+                }
+            ],
+            1048577,
+            new Dictionary<int, double?>()
+        )));
+
+        IReadOnlyList<LayoutDiagnostic> diagnostics = sut.GetLayoutDiagnostics();
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(diagnostics, Has.Count.EqualTo(1));
+            Assert.That(diagnostics[0].Code, Is.EqualTo(LayoutDiagnosticCodes.InvalidCellRange));
+            Assert.That(diagnostics[0].Range, Is.EqualTo(new CellRange(0, 1048575, 1, 2)));
+        }
+    }
+
+    [Test]
+    public void GetLayoutDiagnostics_WithAutoFilterRangeBeyondWorksheetLimit_ShouldReturnInvalidCellRangeDiagnostic() {
+        SpreadsheetDocument sut = new(new FakeRenderer());
+        sut.CreateSheet("Filter").SetAutoFilterRange(new CellRange(16383, 0, 2, 1));
+
+        IReadOnlyList<LayoutDiagnostic> diagnostics = sut.GetLayoutDiagnostics();
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(diagnostics, Has.Count.EqualTo(1));
+            Assert.That(diagnostics[0].Code, Is.EqualTo(LayoutDiagnosticCodes.InvalidCellRange));
+            Assert.That(diagnostics[0].Source!.Path, Is.EqualTo("Sheets[0].AutoFilterRange"));
+        }
+    }
+
+    [Test]
     public void GetLayoutDiagnostics_WithValidRepeatHeaderRows_ShouldReportNothing() {
         SpreadsheetDocument sut = CreateDocumentWithEmptySheet(new FakeRenderer());
         sut.GetSheet(0).SetRepeatHeaderRows(new RowRange(0, 2));

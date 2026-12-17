@@ -433,9 +433,12 @@ public class ExcelRenderer : ISpreadsheetRendererWithCapabilities, ISpreadsheetS
         }
 
         if (context.AutoFilterRange is CellRange range) {
-            worksheet
-                .Range(range.Row + 1, range.Column + 1, range.LastRow + 1, range.LastColumn + 1)
-                .SetAutoFilter();
+            // 無效範圍已由版面診斷回報，這裡略過不寫，也不退回已使用範圍
+            if (range.IsValid) {
+                worksheet
+                    .Range(range.Row + 1, range.Column + 1, range.LastRow + 1, range.LastColumn + 1)
+                    .SetAutoFilter();
+            }
         } else if (worksheet.RangeUsed() is IXLRange usedRange) {
             usedRange.SetAutoFilter();
         }

@@ -134,7 +134,7 @@ sheet.SetAutoFilterRange(new CellRange(Column: 1, Row: 2, ColumnSpan: 2, RowSpan
 
 `SetAutoFilterRange` 會同時啟用自動篩選。指定的範圍無效時，`GetLayoutDiagnostics()` 會回報 `InvalidCellRange`。範圍判定只看工作表直接加入的 templates，`MergedTemplate` 內的表格需以 `SetAutoFilterRange` 指定。
 
-自訂 renderer 透過 `SheetLayout.AutoFilterRange` 取得上述判定結果。值為 `null` 時，表示應使用工作表已使用的範圍。`IsAutoFilterEnabled` 為 `false` 時不需套用自動篩選。
+自訂 renderer 透過 `SheetLayout.AutoFilterRange` 取得上述判定結果。值為 `null` 時，表示應使用工作表已使用的範圍。指定的範圍無效，或推算的範圍超出工作表上限 1,048,576 列或 16,384 欄時，會原樣傳入，renderer 套用前應檢查 `CellRange.IsValid`；`ExcelRenderer` 會略過自動篩選，不改用已使用的範圍。`IsAutoFilterEnabled` 為 `false` 時不需套用自動篩選。
 
 ## 使用 Templates
 

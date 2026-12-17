@@ -106,6 +106,23 @@ internal class SheetLayoutTests {
     }
 
     [Test]
+    public void Constructor_TitleGridAboveDataTableBeyondColumnLimit_ShouldKeepDefaultAutoFilterRange() {
+        System.Data.DataTable dataTable = new();
+        for (int i = 0; i < 16385; i++) {
+            dataTable.Columns.Add($"C{i}", typeof(int));
+        }
+        SheetDefinition sheet = new SpreadsheetDocument(new NullRenderer()).CreateSheet("Sheet1");
+        sheet.AddTemplate(CreateTitleGrid()).AddTemplate(new DataTableTemplate(dataTable));
+
+        SheetLayout sut = new(sheet);
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(sut.AutoFilterRange, Is.EqualTo(new CellRange(0, 1, 16385, 1)));
+            Assert.That(sut.AutoFilterRange?.IsValid, Is.False);
+        }
+    }
+
+    [Test]
     public void Constructor_SingleRecordSet_ShouldLeaveAutoFilterRangeToRenderer() {
         SheetDefinition sheet = new SpreadsheetDocument(new NullRenderer()).CreateSheet("Sheet1");
         sheet.AddTemplate(CreateRecordSet());

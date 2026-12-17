@@ -234,8 +234,10 @@ public class SheetLayout {
         for (int i = 0; i < templates.Count; i++) {
             TemplateLayout layout = templateLayouts[i];
             if (templates[i] is ITableTemplate table) {
-                CellRange range = new(0, rowOffset, table.ColumnSpan, layout.RowSpan);
-                return range.IsValid ? range : null;
+                // 超出工作表上限的範圍原樣保留，由版面診斷回報，renderer 套用前自行檢查 IsValid
+                return table.ColumnSpan > 0 && layout.RowSpan > 0
+                    ? new CellRange(0, rowOffset, table.ColumnSpan, layout.RowSpan)
+                    : null;
             }
 
             rowOffset += layout.RowSpan;
