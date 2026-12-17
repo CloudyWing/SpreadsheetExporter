@@ -98,6 +98,24 @@ template.Columns
 - 清單項目含雙引號時會自動跳脫，先前會產生無效的公式。
 - 清單來源（含前後雙引號）超過 255 個字元時，ClosedXML renderer 會拋出 `ArgumentOutOfRangeException`。
 
+## v3.4 → v3.5
+
+本節整理既有程式碼升級後可能觀察到的行為變更。新增的 API 請參考各主題文件。
+
+### 預設字型與欄寬
+
+`SpreadsheetDocument.DefaultFont` 不是 Calibri 11 時，`ExcelRenderer` 會讓活頁簿的 Normal 樣式改用該字型。Excel 以 Normal 字型換算欄寬，同樣的欄寬數值在畫面上的寬度會隨字型改變。`DefaultFont` 為 `null` 或等同 Calibri 11 時，輸出與先前版本相同。
+
+### 匯出時的版面建立順序
+
+匯出時先建立全部工作表的 `SheetLayout`，再交給 renderer。template 的 `GetLayout()` 拋出的例外，會在呼叫 renderer 之前拋出。
+
+### CellRange 的有效範圍
+
+- `CellRange.IsValid` 另要求範圍不超出 Excel 工作表的 16,384 欄與 1,048,576 列，起點加大小超過整數上限時也視為無效。`Intersects` 對這類範圍回傳 `false`。
+- `GetLayoutDiagnostics()` 與 `ValidateLayout()` 對超出上限的儲存格範圍與自動篩選範圍回報 `SE-LAYOUT-001`。呼叫這兩個 API，或以 `ExportOptions.ValidateLayout` 啟用驗證匯出的既有程式碼，若範圍超出上限，升級後會收到診斷或 `SpreadsheetLayoutException`。
+- 未啟用驗證時，`ExcelRenderer` 遇到無效的自動篩選範圍會略過自動篩選。先前會直接交給 ClosedXML 建立範圍。
+
 ## 相關文件
 
 - [入門指南](getting-started.md)
