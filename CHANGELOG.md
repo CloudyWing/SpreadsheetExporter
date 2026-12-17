@@ -1,5 +1,35 @@
 # Changelog
 
+## v3.5.0 (2026-12-17)
+
+### New Features
+
+- 新增 `ExcelRendererOptions` 與 `ExcelRenderer(ExcelRendererOptions)` 建構子。將 `EvaluateFormulas` 設為 `true` 時，輸出前計算公式並寫入結果，讓手機預覽、郵件附件預覽這類只讀取計算結果的檢視器顯示公式數字，Excel 開啟檔案時仍會完整重算。預設為 `false`，輸出與先前版本相同，無參數建構子維持可用。計算引擎不支援的函式（如 `AVERAGEIFS`、`INDIRECT`）寫入 `#NAME?`，只讀取計算結果的檢視器會直接顯示；公式計算需要時間，輸出時間隨公式數量增加。
+- 新增列印設定 `PageSettings.FitToPagesWide`，將列印縮放為指定頁寬，高度不限制。值必須大於等於 1，設定小於 1 的值會拋出 `ArgumentOutOfRangeException`，`null` 表示不調整。
+- 新增重複標題列。`SheetDefinition.SetRepeatHeaderRowsEnabled()` 以第一個表格 template 的標題列作為每頁重複的範圍，`SetRepeatHeaderRows(RowRange)` 指定範圍。新增 `RowRange` 與 `SheetLayout.RepeatHeaderRows`，指定的範圍無效或超出工作表上限 1,048,576 列時回報 `SE-LAYOUT-001`。
+- 新增手動分頁。`SheetDefinition.AddTemplate(template, startsOnNewPage)` 讓 template 從新的一頁開始，分頁位置由 `SheetLayout.PageBreakRows` 提供。每個工作表最多 1024 個手動分頁，超過時回報新增的版面診斷 `SE-LAYOUT-008`，匯出時拋出 `SpreadsheetLayoutException`。
+- JSON 支援 `PageSettings.FitToPagesWide`、工作表的 `IsRepeatHeaderRowsEnabled` 與 `RepeatHeaderRows`，以及直接放入工作表的 template 的 `StartsOnNewPage`。`Merged` 的子 template 設定 `StartsOnNewPage` 會回報 `SE-JSON-003`。JSON Schema 同步支援。
+- `RendererCapabilities.SupportsPageSettings` 涵蓋上述三項列印設定，`ExcelRenderer` 已支援。
+
+### Behavior Changes
+
+3.4 升級至 3.5 時可能觀察到的行為變更，完整說明見 [Migration Notes](docs/articles/migration-notes.md#v34--v35)，其中預設字型與 `CellRange` 的變更列於 Bug Fixes。
+
+- 匯出時先建立全部工作表的 `SheetLayout` 再交給 renderer，renderer 收到的集合已完成計算，template 的 `GetLayout()` 例外會在呼叫 renderer 前拋出。
+
+### Bug Fixes
+
+- 修正設定 `SpreadsheetDocument.DefaultFont` 後，`ExcelRenderer` 輸出的活頁簿 Normal 樣式仍為 Calibri 11，Excel 換算欄寬時未依預設字型調整的問題。明確指定字型的儲存格不受影響，`DefaultFont` 為 `null` 或等同 Calibri 11 時輸出與先前版本相同。
+- 修正 `CellRange.IsValid` 未檢查 Excel 工作表上限的問題。範圍超出 1,048,576 列或 16,384 欄，或起點加大小超過整數上限時，現在視為無效，版面診斷回報 `SE-LAYOUT-001`，`Intersects` 對這類範圍回傳 `false`。`ExcelRenderer` 遇到無效的自動篩選範圍時略過自動篩選，與重複標題列相同。
+
+### Dependencies
+
+- `CloudyWing.SpreadsheetExporter.Renderer.ClosedXML` 直接宣告相依 `DocumentFormat.OpenXml` 3.1.1。原本經由 `ClosedXML` 間接取得，版本不變。
+
+### 文件
+
+- `spreadsheet-document.md` 新增「輸出前計算公式」說明，README、套件說明與 `templates.md` 的公式段落加入對應連結。
+
 ## v3.4.0 (2026-12-01)
 
 ### Behavior Changes
