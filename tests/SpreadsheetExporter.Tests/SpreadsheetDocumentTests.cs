@@ -1,11 +1,14 @@
 using System.Drawing;
 using CloudyWing.SpreadsheetExporter.Exceptions;
 using CloudyWing.SpreadsheetExporter.Templates;
+using CloudyWing.SpreadsheetExporter.Templates.Json;
+using CloudyWing.SpreadsheetExporter.Templates.RecordSet;
 
 namespace CloudyWing.SpreadsheetExporter.Tests;
 
 [TestFixture]
 internal class SpreadsheetDocumentTests {
+    private const int PageBreakLimit = 1024;
     private static readonly byte[] ExportedBytes = [0x48, 0x65, 0x6C, 0x6C, 0x6F];
 
     [Test]
@@ -686,6 +689,743 @@ internal class SpreadsheetDocumentTests {
             Assert.That(sheet.FreezePanes, Is.Null);
             Assert.That(sheet.IsAutoFilterEnabled, Is.False);
         });
+    }
+
+    [TestCase("2", 2)]
+    [TestCase("\"3\"", 3)]
+    [TestCase("null", null)]
+    public void FromJson_WithFitToPagesWide_ShouldPopulatePageSettings(string valueJson, int? expected) {
+        SpreadsheetManager.SetRenderer(() => new FakeRenderer());
+        string json = $$"""[ { "SheetName": "Data", "PageSettings": { "FitToPagesWide": {{valueJson}} }, "Templates": [] } ]""";
+
+        SpreadsheetDocument sut = SpreadsheetDocument.FromJson(json);
+
+        Assert.That(sut.GetSheet(0).PageSettings.FitToPagesWide, Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void FromJson_WithoutFitToPagesWide_ShouldLeaveItNull() {
+        SpreadsheetManager.SetRenderer(() => new FakeRenderer());
+        string json = """[ { "SheetName": "Data", "PageSettings": { "PageOrientation": "Landscape" }, "Templates": [] } ]""";
+
+        SpreadsheetDocument sut = SpreadsheetDocument.FromJson(json);
+
+        Assert.That(sut.GetSheet(0).PageSettings.FitToPagesWide, Is.Null);
+    }
+
+    [TestCase("0", JsonDiagnosticCodes.InvalidValue)]
+    [TestCase("-1", JsonDiagnosticCodes.InvalidValue)]
+    [TestCase("true", JsonDiagnosticCodes.InvalidType)]
+    [TestCase("1.5", JsonDiagnosticCodes.InvalidType)]
+    public void FromJson_WithInvalidFitToPagesWide_ShouldThrowPathDiagnostic(string valueJson, string expectedCode) {
+        SpreadsheetManager.SetRenderer(() => new FakeRenderer());
+        string json = $$"""[ { "SheetName": "Data", "PageSettings": { "FitToPagesWide": {{valueJson}} }, "Templates": [] } ]""";
+
+        FormatException? exception = Assert.Throws<FormatException>(() => SpreadsheetDocument.FromJson(json));
+
+        Assert.That(exception!.Message, Does.StartWith($"{expectedCode}: $[0].PageSettings.FitToPagesWide"));
+    }
+
+    [Test]
+    public void GetRendererCapabilityDiagnostics_WithOnlyFitToPagesWide_ShouldReportPageSettingsOnce() {
+        SpreadsheetDocument sut = CreateDocumentWithEmptySheet(new CapabilityRenderer(new RendererCapabilities()));
+        sut.GetSheet(0).ConfigurePageSettings(x => x.FitToPagesWide = 1);
+
+        IReadOnlyList<LayoutDiagnostic> diagnostics = sut.GetRendererCapabilityDiagnostics();
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(diagnostics, Has.Count.EqualTo(1));
+            Assert.That(diagnostics[0].Code, Is.EqualTo(LayoutDiagnosticCodes.UnsupportedRendererCapability));
+            Assert.That(diagnostics[0].Message, Does.Contain(nameof(RendererCapabilities.SupportsPageSettings)));
+        }
+    }
+
+    [Test]
+    public void FromJson_WithIsRepeatHeaderRowsEnabled_ShouldPopulateSheetDefinition() {
+        SpreadsheetManager.SetRenderer(() => new FakeRenderer());
+        string json = """[ { "SheetName": "Data", "IsRepeatHeaderRowsEnabled": true, "Templates": [] } ]""";
+
+        SheetDefinition sheet = SpreadsheetDocument.FromJson(json).GetSheet(0);
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(sheet.IsRepeatHeaderRowsEnabled, Is.True);
+            Assert.That(sheet.RepeatHeaderRows, Is.Null);
+        }
+    }
+
+    [Test]
+    public void FromJson_WithRepeatHeaderRowsOnly_ShouldEnableRepeatHeaderRows() {
+        SpreadsheetManager.SetRenderer(() => new FakeRenderer());
+        string json = """[ { "SheetName": "Data", "RepeatHeaderRows": { "Row": 1, "RowSpan": 2 }, "Templates": [] } ]""";
+
+        SheetDefinition sheet = SpreadsheetDocument.FromJson(json).GetSheet(0);
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(sheet.RepeatHeaderRows, Is.EqualTo(new RowRange(1, 2)));
+            Assert.That(sheet.IsRepeatHeaderRowsEnabled, Is.True);
+        }
+    }
+
+    [Test]
+    public void FromJson_WithRepeatHeaderRowsAndExplicitDisabled_ShouldKeepDisabled() {
+        SpreadsheetManager.SetRenderer(() => new FakeRenderer());
+        string json = """
+            [ { "SheetName": "Data", "IsRepeatHeaderRowsEnabled": false, "RepeatHeaderRows": { "Row": 1, "RowSpan": 2 }, "Templates": [] } ]
+            """;
+
+        SheetDefinition sheet = SpreadsheetDocument.FromJson(json).GetSheet(0);
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(sheet.RepeatHeaderRows, Is.EqualTo(new RowRange(1, 2)));
+            Assert.That(sheet.IsRepeatHeaderRowsEnabled, Is.False);
+        }
+    }
+
+    [Test]
+    public void FromJson_WithNullRepeatHeaderRows_ShouldTreatAsUnset() {
+        SpreadsheetManager.SetRenderer(() => new FakeRenderer());
+        string json = """[ { "SheetName": "Data", "RepeatHeaderRows": null, "Templates": [] } ]""";
+
+        SheetDefinition sheet = SpreadsheetDocument.FromJson(json).GetSheet(0);
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(sheet.RepeatHeaderRows, Is.Null);
+            Assert.That(sheet.IsRepeatHeaderRowsEnabled, Is.False);
+        }
+    }
+
+    [TestCase("true", JsonDiagnosticCodes.InvalidType, "$[0].RepeatHeaderRows")]
+    [TestCase("""{ "RowSpan": 1 }""", JsonDiagnosticCodes.MissingRequiredProperty, "$[0].RepeatHeaderRows.Row")]
+    [TestCase("""{ "Row": 1 }""", JsonDiagnosticCodes.MissingRequiredProperty, "$[0].RepeatHeaderRows.RowSpan")]
+    [TestCase("""{ "Row": -1, "RowSpan": 1 }""", JsonDiagnosticCodes.InvalidValue, "$[0].RepeatHeaderRows.Row")]
+    [TestCase("""{ "Row": 0, "RowSpan": 0 }""", JsonDiagnosticCodes.InvalidValue, "$[0].RepeatHeaderRows.RowSpan")]
+    [TestCase("""{ "Row": "x", "RowSpan": 1 }""", JsonDiagnosticCodes.InvalidType, "$[0].RepeatHeaderRows.Row")]
+    public void FromJson_WithInvalidRepeatHeaderRows_ShouldThrowPathDiagnostic(
+        string valueJson, string expectedCode, string expectedPath
+    ) {
+        SpreadsheetManager.SetRenderer(() => new FakeRenderer());
+        string json = $$"""[ { "SheetName": "Data", "RepeatHeaderRows": {{valueJson}}, "Templates": [] } ]""";
+
+        FormatException? exception = Assert.Throws<FormatException>(() => SpreadsheetDocument.FromJson(json));
+
+        Assert.That(exception!.Message, Does.StartWith($"{expectedCode}: {expectedPath}"));
+    }
+
+    [Test]
+    public void FromJson_WithInvalidIsRepeatHeaderRowsEnabled_ShouldThrowPathDiagnostic() {
+        SpreadsheetManager.SetRenderer(() => new FakeRenderer());
+        string json = """[ { "SheetName": "Data", "IsRepeatHeaderRowsEnabled": 5, "Templates": [] } ]""";
+
+        FormatException? exception = Assert.Throws<FormatException>(() => SpreadsheetDocument.FromJson(json));
+
+        Assert.That(
+            exception!.Message,
+            Does.StartWith($"{JsonDiagnosticCodes.InvalidType}: $[0].IsRepeatHeaderRowsEnabled")
+        );
+    }
+
+    [TestCase(-1, 1)]
+    [TestCase(0, 0)]
+    [TestCase(1, -2)]
+    public void GetLayoutDiagnostics_WithInvalidRepeatHeaderRows_ShouldReportInvalidCellRange(int row, int rowSpan) {
+        SpreadsheetDocument sut = CreateDocumentWithEmptySheet(new FakeRenderer());
+        sut.GetSheet(0).SetRepeatHeaderRows(new RowRange(row, rowSpan));
+
+        IReadOnlyList<LayoutDiagnostic> diagnostics = sut.GetLayoutDiagnostics();
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(diagnostics, Has.Count.EqualTo(1));
+            Assert.That(diagnostics[0].Code, Is.EqualTo(LayoutDiagnosticCodes.InvalidCellRange));
+            Assert.That(diagnostics[0].Source?.Path, Is.EqualTo("Sheets[0].RepeatHeaderRows"));
+            Assert.That(diagnostics[0].Message, Does.Contain($"({row}, {rowSpan})"));
+        }
+    }
+
+    [TestCase(1048575, 2)]
+    [TestCase(int.MaxValue, 2)]
+    public void GetLayoutDiagnostics_WithRepeatHeaderRowsBeyondWorksheetLimit_ShouldReportInvalidCellRange(
+        int row, int rowSpan
+    ) {
+        SpreadsheetDocument sut = CreateDocumentWithEmptySheet(new FakeRenderer());
+        sut.GetSheet(0).SetRepeatHeaderRows(new RowRange(row, rowSpan));
+
+        IReadOnlyList<LayoutDiagnostic> diagnostics = sut.GetLayoutDiagnostics();
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(diagnostics, Has.Count.EqualTo(1));
+            Assert.That(diagnostics[0].Code, Is.EqualTo(LayoutDiagnosticCodes.InvalidCellRange));
+            Assert.That(diagnostics[0].Source?.Path, Is.EqualTo("Sheets[0].RepeatHeaderRows"));
+        }
+    }
+
+    [Test]
+    public void GetLayoutDiagnostics_WithRepeatHeaderRowsAtWorksheetLimit_ShouldReportNothing() {
+        SpreadsheetDocument sut = CreateDocumentWithEmptySheet(new FakeRenderer());
+        sut.GetSheet(0).SetRepeatHeaderRows(new RowRange(1048575, 1));
+
+        Assert.That(sut.GetLayoutDiagnostics(), Is.Empty);
+    }
+
+    [Test]
+    public void GetLayoutDiagnostics_WithCellBeyondWorksheetRowLimit_ShouldReturnInvalidCellRangeDiagnostic() {
+        SpreadsheetDocument sut = new(new FakeRenderer());
+        SheetDefinition sheet = sut.CreateSheet("Diagnostics");
+        sheet.AddTemplate(new StubSheetTemplate(new TemplateLayout(
+            [
+                new Cell {
+                    Point = new Point(0, 1048575),
+                    Size = new Size(1, 2),
+                    ValueGenerator = (_, _) => "A"
+                }
+            ],
+            1048577,
+            new Dictionary<int, double?>()
+        )));
+
+        IReadOnlyList<LayoutDiagnostic> diagnostics = sut.GetLayoutDiagnostics();
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(diagnostics, Has.Count.EqualTo(1));
+            Assert.That(diagnostics[0].Code, Is.EqualTo(LayoutDiagnosticCodes.InvalidCellRange));
+            Assert.That(diagnostics[0].Range, Is.EqualTo(new CellRange(0, 1048575, 1, 2)));
+        }
+    }
+
+    [Test]
+    public void GetLayoutDiagnostics_WithAutoFilterRangeBeyondWorksheetLimit_ShouldReturnInvalidCellRangeDiagnostic() {
+        SpreadsheetDocument sut = new(new FakeRenderer());
+        sut.CreateSheet("Filter").SetAutoFilterRange(new CellRange(16383, 0, 2, 1));
+
+        IReadOnlyList<LayoutDiagnostic> diagnostics = sut.GetLayoutDiagnostics();
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(diagnostics, Has.Count.EqualTo(1));
+            Assert.That(diagnostics[0].Code, Is.EqualTo(LayoutDiagnosticCodes.InvalidCellRange));
+            Assert.That(diagnostics[0].Source!.Path, Is.EqualTo("Sheets[0].AutoFilterRange"));
+        }
+    }
+
+    [Test]
+    public void GetLayoutDiagnostics_WithValidRepeatHeaderRows_ShouldReportNothing() {
+        SpreadsheetDocument sut = CreateDocumentWithEmptySheet(new FakeRenderer());
+        sut.GetSheet(0).SetRepeatHeaderRows(new RowRange(0, 2));
+
+        Assert.That(sut.GetLayoutDiagnostics(), Is.Empty);
+    }
+
+    [Test]
+    public void GetRendererCapabilityDiagnostics_WithRepeatHeaderRowsInferredFromTable_ShouldReportPageSettingsOnce() {
+        SpreadsheetDocument sut = new(new CapabilityRenderer(new RendererCapabilities()));
+        SheetDefinition sheet = sut.CreateSheet("Sheet1").SetRepeatHeaderRowsEnabled();
+        RecordSetTemplate<(int Id, string Name)> template = new([(1, "A")]);
+        template.Columns.Add("Id", x => x.Id).Add("Name", x => x.Name);
+        sheet.AddTemplate(template);
+
+        LayoutDiagnostic[] pageSettingsDiagnostics = sut.GetRendererCapabilityDiagnostics()
+            .Where(x => x.Message.Contains(nameof(RendererCapabilities.SupportsPageSettings)))
+            .ToArray();
+
+        Assert.That(pageSettingsDiagnostics, Has.Length.EqualTo(1));
+    }
+
+    [Test]
+    public void GetRendererCapabilityDiagnostics_WithRepeatHeaderRowsEnabledButNoTable_ShouldNotReportPageSettings() {
+        SpreadsheetDocument sut = CreateDocumentWithEmptySheet(new CapabilityRenderer(new RendererCapabilities()));
+        sut.GetSheet(0).SetRepeatHeaderRowsEnabled();
+
+        Assert.That(sut.GetRendererCapabilityDiagnostics(), Is.Empty);
+    }
+
+    [Test]
+    public void FromJson_WithStartsOnNewPage_ShouldRecordMarkedTemplateIndexes() {
+        SpreadsheetManager.SetRenderer(() => new FakeRenderer());
+        string json = """
+            [ { "SheetName": "Data", "Templates": [
+              { "Type": "Grid", "Rows": [ { "Cells": [ { "Value": "A" } ] } ] },
+              { "Type": "Grid", "StartsOnNewPage": true, "Rows": [ { "Cells": [ { "Value": "B" } ] } ] },
+              { "Type": "Grid", "StartsOnNewPage": "false", "Rows": [ { "Cells": [ { "Value": "C" } ] } ] },
+              { "Type": "Grid", "StartsOnNewPage": null, "Rows": [ { "Cells": [ { "Value": "D" } ] } ] },
+              { "Type": "Grid", "startsonnewpage": "true", "Rows": [ { "Cells": [ { "Value": "E" } ] } ] }
+            ] } ]
+            """;
+
+        SheetDefinition sheet = SpreadsheetDocument.FromJson(json).GetSheet(0);
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(sheet.Templates, Has.Count.EqualTo(5));
+            Assert.That(sheet.PageBreakTemplateIndexes, Is.EqualTo(new[] { 1, 4 }));
+            Assert.That(new SheetLayout(sheet).PageBreakRows, Is.EqualTo(new[] { 1, 4 }));
+        }
+    }
+
+    [Test]
+    public void FromJson_WithStartsOnNewPageOnCustomParserTemplate_ShouldRecordMarkedTemplateIndexes() {
+        SpreadsheetManager.SetRenderer(() => new FakeRenderer());
+        JsonTemplateRegistry.Register(new CustomRowsParser());
+        string json = """
+            [ { "SheetName": "Data", "Templates": [
+              { "Type": "CustomRows" },
+              { "Type": "CustomRows", "StartsOnNewPage": true }
+            ] } ]
+            """;
+
+        SheetDefinition sheet = SpreadsheetDocument.FromJson(json).GetSheet(0);
+
+        Assert.That(sheet.PageBreakTemplateIndexes, Is.EqualTo(new[] { 1 }));
+    }
+
+    [Test]
+    public void FromJson_WithoutStartsOnNewPage_ShouldNotRecordPageBreaks() {
+        SpreadsheetManager.SetRenderer(() => new FakeRenderer());
+        string json = """
+            [ { "SheetName": "Data", "Templates": [
+              { "Type": "Grid", "Rows": [ { "Cells": [ { "Value": "A" } ] } ] },
+              { "Type": "Grid", "Rows": [ { "Cells": [ { "Value": "B" } ] } ] }
+            ] } ]
+            """;
+
+        SheetDefinition sheet = SpreadsheetDocument.FromJson(json).GetSheet(0);
+
+        Assert.That(sheet.PageBreakTemplateIndexes, Is.Empty);
+    }
+
+    [TestCase("\"yes\"")]
+    [TestCase("1")]
+    public void FromJson_WithInvalidStartsOnNewPage_ShouldThrowPathDiagnostic(string valueJson) {
+        SpreadsheetManager.SetRenderer(() => new FakeRenderer());
+        string json = $$"""
+            [ { "SheetName": "Data", "Templates": [
+              { "Type": "Grid", "StartsOnNewPage": {{valueJson}}, "Rows": [ { "Cells": [ { "Value": "A" } ] } ] }
+            ] } ]
+            """;
+
+        FormatException? exception = Assert.Throws<FormatException>(() => SpreadsheetDocument.FromJson(json));
+
+        Assert.That(
+            exception!.Message,
+            Does.StartWith($"{JsonDiagnosticCodes.InvalidType}: $[0].Templates[0].StartsOnNewPage")
+        );
+    }
+
+    [TestCase("true")]
+    [TestCase("false")]
+    [TestCase("\"x\"")]
+    public void FromJson_WithStartsOnNewPageOnMergedChildTemplate_ShouldThrowInvalidValue(string valueJson) {
+        SpreadsheetManager.SetRenderer(() => new FakeRenderer());
+        string json = $$"""
+            [ { "SheetName": "Data", "Templates": [
+              { "Type": "Merged", "Templates": [
+                { "Type": "Grid", "StartsOnNewPage": {{valueJson}}, "Rows": [ { "Cells": [ { "Value": "A" } ] } ] }
+              ] }
+            ] } ]
+            """;
+
+        FormatException? exception = Assert.Throws<FormatException>(() => SpreadsheetDocument.FromJson(json));
+
+        Assert.That(
+            exception!.Message,
+            Does.StartWith($"{JsonDiagnosticCodes.InvalidValue}: $[0].Templates[0].Templates[0].StartsOnNewPage")
+        );
+    }
+
+    [Test]
+    public void FromJson_WithNullStartsOnNewPageOnMergedChildTemplate_ShouldNotThrow() {
+        SpreadsheetManager.SetRenderer(() => new FakeRenderer());
+        string json = """
+            [ { "SheetName": "Data", "Templates": [
+              { "Type": "Merged", "StartsOnNewPage": true, "Templates": [
+                { "Type": "Grid", "StartsOnNewPage": null, "Rows": [ { "Cells": [ { "Value": "A" } ] } ] }
+              ] }
+            ] } ]
+            """;
+
+        SheetDefinition sheet = SpreadsheetDocument.FromJson(json).GetSheet(0);
+
+        Assert.That(sheet.PageBreakTemplateIndexes, Is.EqualTo(new[] { 0 }));
+    }
+
+    [TestCase(1026, true)]
+    [TestCase(1025, false)]
+    public void GetLayoutDiagnostics_WithManyPageBreaks_ShouldReportOnlyWhenOverLimit(int templateCount, bool expected) {
+        SpreadsheetDocument sut = new(new FakeRenderer());
+        SheetDefinition sheet = sut.CreateSheet("Main");
+        for (int i = 0; i < templateCount; i++) {
+            sheet.AddTemplate(
+                new StubSheetTemplate(new TemplateLayout([], 1, new Dictionary<int, double?>())),
+                i > 0
+            );
+        }
+
+        LayoutDiagnostic[] diagnostics = sut.GetLayoutDiagnostics()
+            .Where(x => x.Code == LayoutDiagnosticCodes.TooManyPageBreaks)
+            .ToArray();
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(diagnostics, Has.Length.EqualTo(expected ? 1 : 0));
+            if (expected) {
+                Assert.That(diagnostics[0].Source?.Path, Is.EqualTo("Sheets[0].Templates"));
+                Assert.That(diagnostics[0].Message, Does.Contain("1025").And.Contain("1024"));
+            }
+        }
+    }
+
+    [Test]
+    public void GetLayoutDiagnostics_WithPageBreaks_ShouldCallGetLayoutOncePerTemplate() {
+        SpreadsheetDocument sut = new(new FakeRenderer());
+        CountingSheetTemplate template = new();
+        sut.CreateSheet("Main").AddTemplate(template).AddTemplate(template, true);
+
+        sut.GetLayoutDiagnostics();
+
+        Assert.That(template.GetLayoutCount, Is.EqualTo(2));
+    }
+
+    [Test]
+    public void Export_WithPageBreaksOverLimit_ShouldThrowWithoutRendering() {
+        FakeRenderer renderer = new();
+        SpreadsheetDocument sut = CreateDocumentWithPageBreaks(renderer, PageBreakLimit + 1);
+
+        SpreadsheetLayoutException? exception = Assert.Throws<SpreadsheetLayoutException>(() => sut.Export());
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(
+                exception!.Diagnostics.Select(x => x.Code),
+                Is.EqualTo(new[] { LayoutDiagnosticCodes.TooManyPageBreaks })
+            );
+            Assert.That(exception.Diagnostics[0].Source?.Path, Is.EqualTo("Sheets[0].Templates"));
+            Assert.That(exception.Diagnostics[0].Message, Does.Contain("1025").And.Contain("1024"));
+            Assert.That(renderer.RenderedLayouts, Is.Empty);
+        }
+    }
+
+    [Test]
+    public void Export_WithPageBreaksAtLimit_ShouldExport() {
+        FakeRenderer renderer = new();
+        SpreadsheetDocument sut = CreateDocumentWithPageBreaks(renderer, PageBreakLimit);
+
+        byte[] result = sut.Export();
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(result, Is.EqualTo(ExportedBytes));
+            Assert.That(renderer.RenderedLayouts.Single().PageBreakRows, Has.Count.EqualTo(PageBreakLimit));
+        }
+    }
+
+    [Test]
+    public void Export_WithPageBreaksOverLimitOnSeveralSheets_ShouldReportEachOffendingSheet() {
+        FakeRenderer renderer = new();
+        SpreadsheetDocument sut = new(renderer);
+        AddSheetWithPageBreaks(sut, "First", PageBreakLimit + 1);
+        AddSheetWithPageBreaks(sut, "Second", PageBreakLimit);
+        AddSheetWithPageBreaks(sut, "Third", PageBreakLimit + 2);
+
+        SpreadsheetLayoutException? exception = Assert.Throws<SpreadsheetLayoutException>(() => sut.Export());
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(
+                exception!.Diagnostics.Select(x => x.Code),
+                Is.All.EqualTo(LayoutDiagnosticCodes.TooManyPageBreaks)
+            );
+            Assert.That(
+                exception.Diagnostics.Select(x => x.Source?.Path),
+                Is.EqualTo(new[] { "Sheets[0].Templates", "Sheets[2].Templates" })
+            );
+            Assert.That(renderer.RenderedLayouts, Is.Empty);
+        }
+    }
+
+    [TestCase(false, false)]
+    [TestCase(true, false)]
+    [TestCase(false, true)]
+    [TestCase(true, true)]
+    public void ExportWithOptions_WithPageBreaksOverLimit_ShouldThrowOnceWithoutRendering(
+        bool validateLayout, bool validateCapabilities
+    ) {
+        FakeRenderer renderer = new();
+        SpreadsheetDocument sut = CreateDocumentWithPageBreaks(renderer, PageBreakLimit + 1);
+
+        SpreadsheetLayoutException? exception = Assert.Throws<SpreadsheetLayoutException>(
+            () => sut.Export(new ExportOptions { ValidateLayout = validateLayout, ValidateCapabilities = validateCapabilities })
+        );
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(
+                exception!.Diagnostics.Select(x => x.Code),
+                Is.EqualTo(new[] { LayoutDiagnosticCodes.TooManyPageBreaks })
+            );
+            Assert.That(renderer.RenderedLayouts, Is.Empty);
+        }
+    }
+
+    [TestCase(false, false)]
+    [TestCase(true, false)]
+    [TestCase(false, true)]
+    [TestCase(true, true)]
+    public void ExportWithOptions_WithPageBreaksAtLimit_ShouldExport(bool validateLayout, bool validateCapabilities) {
+        FakeRenderer renderer = new();
+        SpreadsheetDocument sut = CreateDocumentWithPageBreaks(renderer, PageBreakLimit);
+
+        byte[] result = sut.Export(
+            new ExportOptions { ValidateLayout = validateLayout, ValidateCapabilities = validateCapabilities }
+        );
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(result, Is.EqualTo(ExportedBytes));
+            Assert.That(renderer.RenderedLayouts, Has.Count.EqualTo(1));
+        }
+    }
+
+    [Test]
+    public void ExportWithOptions_ValidateCapabilitiesOnlyWithPageBreaksOverLimit_ShouldThrowWithPageBreakDiagnostic() {
+        CapabilityRenderer renderer = new(new RendererCapabilities());
+        SpreadsheetDocument sut = CreateDocumentWithPageBreaks(renderer, PageBreakLimit + 1);
+
+        SpreadsheetLayoutException? exception = Assert.Throws<SpreadsheetLayoutException>(
+            () => sut.Export(new ExportOptions { ValidateCapabilities = true })
+        );
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(
+                exception!.Diagnostics.Count(x => x.Code == LayoutDiagnosticCodes.TooManyPageBreaks),
+                Is.EqualTo(1)
+            );
+            Assert.That(
+                exception.Diagnostics.Select(x => x.Code),
+                Does.Contain(LayoutDiagnosticCodes.UnsupportedRendererCapability)
+            );
+            Assert.That(renderer.RenderCount, Is.Zero);
+        }
+    }
+
+    [Test]
+    public void ExportWithOptions_ValidateAllWithPageBreaksOverLimit_ShouldReportPageBreakDiagnosticOnce() {
+        CapabilityRenderer renderer = new(new RendererCapabilities());
+        SpreadsheetDocument sut = CreateDocumentWithPageBreaks(renderer, PageBreakLimit + 1);
+
+        SpreadsheetLayoutException? exception = Assert.Throws<SpreadsheetLayoutException>(
+            () => sut.Export(new ExportOptions { ValidateLayout = true, ValidateCapabilities = true })
+        );
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(
+                exception!.Diagnostics.Count(x => x.Code == LayoutDiagnosticCodes.TooManyPageBreaks),
+                Is.EqualTo(1)
+            );
+            Assert.That(renderer.RenderCount, Is.Zero);
+        }
+    }
+
+    [TestCase(false, false)]
+    [TestCase(true, false)]
+    [TestCase(false, true)]
+    [TestCase(true, true)]
+    public void ExportWithOptions_WithPageBreaks_ShouldComputeEachTemplateLayoutOnce(
+        bool validateLayout, bool validateCapabilities
+    ) {
+        SpreadsheetDocument sut = new(new FakeRenderer());
+        CountingSheetTemplate template = new();
+        sut.CreateSheet("Main").AddTemplate(template).AddTemplate(template, true);
+
+        sut.Export(new ExportOptions { ValidateLayout = validateLayout, ValidateCapabilities = validateCapabilities });
+
+        Assert.That(template.GetLayoutCount, Is.EqualTo(2));
+    }
+
+    [Test]
+    public void ExportStream_WithPageBreaksOverLimit_ShouldThrowAndLeaveStreamEmpty() {
+        FakeStreamRenderer renderer = new();
+        SpreadsheetDocument sut = CreateDocumentWithPageBreaks(renderer, PageBreakLimit + 1);
+        using MemoryStream stream = new();
+
+        SpreadsheetLayoutException? exception = Assert.Throws<SpreadsheetLayoutException>(() => sut.Export(stream));
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(
+                exception!.Diagnostics.Select(x => x.Code),
+                Is.EqualTo(new[] { LayoutDiagnosticCodes.TooManyPageBreaks })
+            );
+            Assert.That(stream.Length, Is.Zero);
+            Assert.That(renderer.RenderedLayouts, Is.Empty);
+            Assert.That(renderer.ByteArrayRenderCount, Is.Zero);
+        }
+    }
+
+    [Test]
+    public void ExportStream_WithPageBreaksOverLimitAndNonStreamRenderer_ShouldThrowAndLeaveStreamEmpty() {
+        FakeRenderer renderer = new();
+        SpreadsheetDocument sut = CreateDocumentWithPageBreaks(renderer, PageBreakLimit + 1);
+        using MemoryStream stream = new();
+
+        Assert.That(() => sut.Export(stream), Throws.TypeOf<SpreadsheetLayoutException>());
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(stream.Length, Is.Zero);
+            Assert.That(renderer.RenderedLayouts, Is.Empty);
+        }
+    }
+
+    [Test]
+    public void ExportStream_WithPageBreaksAtLimit_ShouldWriteRenderedStream() {
+        SpreadsheetDocument sut = CreateDocumentWithPageBreaks(new FakeStreamRenderer(), PageBreakLimit);
+        using MemoryStream stream = new();
+
+        sut.Export(stream);
+
+        Assert.That(stream.ToArray(), Is.EqualTo(FakeStreamRenderer.StreamBytes));
+    }
+
+    [Test]
+    public async Task ExportAsync_WithPageBreaksOverLimit_ShouldThrowAndLeaveStreamEmptyAsync() {
+        FakeStreamRenderer renderer = new();
+        SpreadsheetDocument sut = CreateDocumentWithPageBreaks(renderer, PageBreakLimit + 1);
+        using MemoryStream stream = new();
+
+        SpreadsheetLayoutException? exception = await Assert.ThrowsAsync<SpreadsheetLayoutException>(
+            async () => await sut.ExportAsync(stream)
+        );
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(
+                exception!.Diagnostics.Select(x => x.Code),
+                Is.EqualTo(new[] { LayoutDiagnosticCodes.TooManyPageBreaks })
+            );
+            Assert.That(stream.Length, Is.Zero);
+            Assert.That(renderer.RenderedLayouts, Is.Empty);
+            Assert.That(renderer.ByteArrayRenderCount, Is.Zero);
+        }
+    }
+
+    [Test]
+    public async Task ExportAsync_WithPageBreaksAtLimit_ShouldWriteRenderedStreamAsync() {
+        SpreadsheetDocument sut = CreateDocumentWithPageBreaks(new FakeStreamRenderer(), PageBreakLimit);
+        using MemoryStream stream = new();
+
+        await sut.ExportAsync(stream);
+
+        Assert.That(stream.ToArray(), Is.EqualTo(FakeStreamRenderer.StreamBytes));
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void ExportFile_WithPageBreaksOverLimit_ShouldThrowAndNotTouchFile(bool fileExists) {
+        FakeRenderer renderer = new();
+        SpreadsheetDocument sut = CreateDocumentWithPageBreaks(renderer, PageBreakLimit + 1);
+        string path = Path.Combine(TestContext.CurrentContext.WorkDirectory, $"{Guid.NewGuid():N}.bin");
+
+        try {
+            if (fileExists) {
+                File.WriteAllBytes(path, [0x01]);
+            }
+
+            Assert.That(() => sut.ExportFile(path), Throws.TypeOf<SpreadsheetLayoutException>());
+
+            using (Assert.EnterMultipleScope()) {
+                Assert.That(File.Exists(path), Is.EqualTo(fileExists));
+                if (fileExists) {
+                    Assert.That(File.ReadAllBytes(path), Is.EqualTo(new byte[] { 0x01 }));
+                }
+
+                Assert.That(renderer.RenderedLayouts, Is.Empty);
+            }
+        } finally {
+            if (File.Exists(path)) {
+                File.Delete(path);
+            }
+        }
+    }
+
+    [Test]
+    public void ExportFile_WithPageBreaksAtLimit_ShouldWriteExportedBytes() {
+        SpreadsheetDocument sut = CreateDocumentWithPageBreaks(new FakeRenderer(), PageBreakLimit);
+        string path = Path.Combine(TestContext.CurrentContext.WorkDirectory, $"{Guid.NewGuid():N}.bin");
+
+        try {
+            sut.ExportFile(path);
+
+            Assert.That(File.ReadAllBytes(path), Is.EqualTo(ExportedBytes));
+        } finally {
+            if (File.Exists(path)) {
+                File.Delete(path);
+            }
+        }
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task ExportFileAsync_WithPageBreaksOverLimit_ShouldThrowAndNotTouchFileAsync(bool fileExists) {
+        FakeStreamRenderer renderer = new();
+        SpreadsheetDocument sut = CreateDocumentWithPageBreaks(renderer, PageBreakLimit + 1);
+        string path = Path.Combine(TestContext.CurrentContext.WorkDirectory, $"{Guid.NewGuid():N}.bin");
+
+        try {
+            if (fileExists) {
+                await File.WriteAllBytesAsync(path, [0x01]);
+            }
+
+            await Assert.ThrowsAsync<SpreadsheetLayoutException>(async () => await sut.ExportFileAsync(path));
+
+            using (Assert.EnterMultipleScope()) {
+                Assert.That(File.Exists(path), Is.EqualTo(fileExists));
+                if (fileExists) {
+                    Assert.That(await File.ReadAllBytesAsync(path), Is.EqualTo(new byte[] { 0x01 }));
+                }
+
+                Assert.That(renderer.RenderedLayouts, Is.Empty);
+            }
+        } finally {
+            if (File.Exists(path)) {
+                File.Delete(path);
+            }
+        }
+    }
+
+    [Test]
+    public async Task ExportFileAsync_WithPageBreaksAtLimit_ShouldWriteExportedBytesAsync() {
+        SpreadsheetDocument sut = CreateDocumentWithPageBreaks(new FakeStreamRenderer(), PageBreakLimit);
+        string path = Path.Combine(TestContext.CurrentContext.WorkDirectory, $"{Guid.NewGuid():N}.bin");
+
+        try {
+            await sut.ExportFileAsync(path);
+
+            Assert.That(await File.ReadAllBytesAsync(path), Is.EqualTo(FakeStreamRenderer.StreamBytes));
+        } finally {
+            if (File.Exists(path)) {
+                File.Delete(path);
+            }
+        }
+    }
+
+    [Test]
+    public void GetRendererCapabilityDiagnostics_WithOnlyPageBreak_ShouldReportPageSettingsOnce() {
+        SpreadsheetDocument sut = new(new CapabilityRenderer(new RendererCapabilities()));
+        sut.CreateSheet("Main")
+            .AddTemplate(new StubSheetTemplate(new TemplateLayout([], 2, new Dictionary<int, double?>())))
+            .AddTemplate(new StubSheetTemplate(new TemplateLayout([], 2, new Dictionary<int, double?>())), true);
+
+        IReadOnlyList<LayoutDiagnostic> diagnostics = sut.GetRendererCapabilityDiagnostics();
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(diagnostics, Has.Count.EqualTo(1));
+            Assert.That(diagnostics[0].Message, Does.Contain(nameof(RendererCapabilities.SupportsPageSettings)));
+        }
+    }
+
+    [Test]
+    public void GetRendererCapabilityDiagnostics_WithOnlyFirstTemplateMarked_ShouldNotReportPageSettings() {
+        SpreadsheetDocument sut = new(new CapabilityRenderer(new RendererCapabilities()));
+        sut.CreateSheet("Main")
+            .AddTemplate(new StubSheetTemplate(new TemplateLayout([], 2, new Dictionary<int, double?>())), true);
+
+        Assert.That(sut.GetRendererCapabilityDiagnostics(), Is.Empty);
+    }
+
+    [Test]
+    public void GetRendererCapabilityDiagnostics_WithoutPageSettings_ShouldNotReportPageSettingsCapability() {
+        SpreadsheetDocument sut = CreateDocumentWithEmptySheet(new CapabilityRenderer(new RendererCapabilities()));
+
+        IReadOnlyList<LayoutDiagnostic> diagnostics = sut.GetRendererCapabilityDiagnostics();
+
+        Assert.That(diagnostics, Is.Empty);
     }
 
     [Test]
@@ -1580,6 +2320,14 @@ internal class SpreadsheetDocumentTests {
         ));
     }
 
+    private sealed class CustomRowsParser : ITemplateJsonParser {
+        public string TypeName => "CustomRows";
+
+        public ISheetTemplate Parse(System.Text.Json.JsonElement element) {
+            return new StubSheetTemplate(new TemplateLayout([], 2, new Dictionary<int, double?>()));
+        }
+    }
+
     private sealed class CountingSheetTemplate : ISheetTemplate {
         public int GetLayoutCount { get; private set; }
 
@@ -1812,6 +2560,22 @@ internal class SpreadsheetDocumentTests {
         ));
     }
 
+    private static SpreadsheetDocument CreateDocumentWithPageBreaks(ISpreadsheetRenderer renderer, int pageBreakCount) {
+        SpreadsheetDocument document = new(renderer);
+        AddSheetWithPageBreaks(document, "Main", pageBreakCount);
+        return document;
+    }
+
+    private static void AddSheetWithPageBreaks(SpreadsheetDocument document, string sheetName, int pageBreakCount) {
+        SheetDefinition sheet = document.CreateSheet(sheetName);
+        for (int i = 0; i <= pageBreakCount; i++) {
+            sheet.AddTemplate(
+                new StubSheetTemplate(new TemplateLayout([], 1, new Dictionary<int, double?>())),
+                i > 0
+            );
+        }
+    }
+
     private static SpreadsheetDocument CreateDocumentWithEmptySheet(ISpreadsheetRenderer renderer) {
         SpreadsheetDocument document = new(renderer);
         document.CreateSheet("Sheet1").AddTemplate(new StubSheetTemplate(new TemplateLayout([], 0, new Dictionary<int, double?>())));
@@ -1873,7 +2637,10 @@ internal class SpreadsheetDocumentTests {
 
         public RendererCapabilities Capabilities { get; }
 
+        public int RenderCount { get; private set; }
+
         public byte[] Render(IEnumerable<SheetLayout> layouts) {
+            RenderCount++;
             return ExportedBytes;
         }
     }

@@ -1,1 +1,14 @@
 #nullable enable
+CloudyWing.SpreadsheetExporter.Renderer.ClosedXML.ExcelRenderer.ExcelRenderer(CloudyWing.SpreadsheetExporter.Renderer.ClosedXML.ExcelRendererOptions! options) -> void
+CloudyWing.SpreadsheetExporter.Renderer.ClosedXML.ExcelRendererOptions
+CloudyWing.SpreadsheetExporter.Renderer.ClosedXML.ExcelRendererOptions.<Clone>$() -> CloudyWing.SpreadsheetExporter.Renderer.ClosedXML.ExcelRendererOptions!
+CloudyWing.SpreadsheetExporter.Renderer.ClosedXML.ExcelRendererOptions.Equals(CloudyWing.SpreadsheetExporter.Renderer.ClosedXML.ExcelRendererOptions? other) -> bool
+CloudyWing.SpreadsheetExporter.Renderer.ClosedXML.ExcelRendererOptions.EvaluateFormulas.get -> bool
+CloudyWing.SpreadsheetExporter.Renderer.ClosedXML.ExcelRendererOptions.EvaluateFormulas.init -> void
+CloudyWing.SpreadsheetExporter.Renderer.ClosedXML.ExcelRendererOptions.ExcelRendererOptions() -> void
+override CloudyWing.SpreadsheetExporter.Renderer.ClosedXML.ExcelRendererOptions.Equals(object? obj) -> bool
+override CloudyWing.SpreadsheetExporter.Renderer.ClosedXML.ExcelRendererOptions.GetHashCode() -> int
+override CloudyWing.SpreadsheetExporter.Renderer.ClosedXML.ExcelRendererOptions.ToString() -> string!
+static CloudyWing.SpreadsheetExporter.Renderer.ClosedXML.ExcelRendererOptions.Default.get -> CloudyWing.SpreadsheetExporter.Renderer.ClosedXML.ExcelRendererOptions!
+static CloudyWing.SpreadsheetExporter.Renderer.ClosedXML.ExcelRendererOptions.operator !=(CloudyWing.SpreadsheetExporter.Renderer.ClosedXML.ExcelRendererOptions? left, CloudyWing.SpreadsheetExporter.Renderer.ClosedXML.ExcelRendererOptions? right) -> bool
+static CloudyWing.SpreadsheetExporter.Renderer.ClosedXML.ExcelRendererOptions.operator ==(CloudyWing.SpreadsheetExporter.Renderer.ClosedXML.ExcelRendererOptions? left, CloudyWing.SpreadsheetExporter.Renderer.ClosedXML.ExcelRendererOptions? right) -> bool

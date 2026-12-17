@@ -106,6 +106,23 @@ internal class SheetLayoutTests {
     }
 
     [Test]
+    public void Constructor_TitleGridAboveDataTableBeyondColumnLimit_ShouldKeepDefaultAutoFilterRange() {
+        System.Data.DataTable dataTable = new();
+        for (int i = 0; i < 16385; i++) {
+            dataTable.Columns.Add($"C{i}", typeof(int));
+        }
+        SheetDefinition sheet = new SpreadsheetDocument(new NullRenderer()).CreateSheet("Sheet1");
+        sheet.AddTemplate(CreateTitleGrid()).AddTemplate(new DataTableTemplate(dataTable));
+
+        SheetLayout sut = new(sheet);
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(sut.AutoFilterRange, Is.EqualTo(new CellRange(0, 1, 16385, 1)));
+            Assert.That(sut.AutoFilterRange?.IsValid, Is.False);
+        }
+    }
+
+    [Test]
     public void Constructor_SingleRecordSet_ShouldLeaveAutoFilterRangeToRenderer() {
         SheetDefinition sheet = new SpreadsheetDocument(new NullRenderer()).CreateSheet("Sheet1");
         sheet.AddTemplate(CreateRecordSet());
@@ -153,6 +170,224 @@ internal class SheetLayoutTests {
         SheetLayout sut = new(sheet);
 
         Assert.That(sut.ColumnWidths, Is.EquivalentTo(new Dictionary<int, double> { [0] = 15 }));
+    }
+
+    [Test]
+    public void Constructor_RepeatHeaderRowsNotEnabled_ShouldBeNull() {
+        SheetDefinition sheet = new SpreadsheetDocument(new NullRenderer()).CreateSheet("Sheet1");
+        sheet.AddTemplate(CreateRecordSet());
+        sheet.RepeatHeaderRows = new RowRange(0, 1);
+
+        SheetLayout sut = new(sheet);
+
+        Assert.That(sut.RepeatHeaderRows, Is.Null);
+    }
+
+    [Test]
+    public void Constructor_RepeatHeaderRowsEnabledWithTitleGridAboveTwoLevelRecordSet_ShouldUseHeaderRowsAfterGrid() {
+        SheetDefinition sheet = new SpreadsheetDocument(new NullRenderer()).CreateSheet("Sheet1");
+        sheet.AddTemplate(CreateGrid(2)).AddTemplate(CreateTwoLevelRecordSet()).SetRepeatHeaderRowsEnabled();
+
+        SheetLayout sut = new(sheet);
+
+        Assert.That(sut.RepeatHeaderRows, Is.EqualTo(new RowRange(2, 2)));
+    }
+
+    [Test]
+    public void Constructor_RepeatHeaderRowsEnabledWithSingleRecordSet_ShouldUseItsHeaderRows() {
+        SheetDefinition sheet = new SpreadsheetDocument(new NullRenderer()).CreateSheet("Sheet1");
+        sheet.AddTemplate(CreateRecordSet()).SetRepeatHeaderRowsEnabled();
+
+        SheetLayout sut = new(sheet);
+
+        Assert.That(sut.RepeatHeaderRows, Is.EqualTo(new RowRange(0, 1)));
+    }
+
+    [Test]
+    public void Constructor_RepeatHeaderRowsEnabledWithSingleDataTable_ShouldUseHeaderRow() {
+        System.Data.DataTable dataTable = new();
+        dataTable.Columns.Add("Id", typeof(int));
+        dataTable.Rows.Add(1);
+        SheetDefinition sheet = new SpreadsheetDocument(new NullRenderer()).CreateSheet("Sheet1");
+        sheet.AddTemplate(new DataTableTemplate(dataTable)).SetRepeatHeaderRowsEnabled();
+
+        SheetLayout sut = new(sheet);
+
+        Assert.That(sut.RepeatHeaderRows, Is.EqualTo(new RowRange(0, 1)));
+    }
+
+    [Test]
+    public void Constructor_RepeatHeaderRowsEnabledWithMultipleTables_ShouldUseFirstTable() {
+        SheetDefinition sheet = new SpreadsheetDocument(new NullRenderer()).CreateSheet("Sheet1");
+        sheet.AddTemplate(CreateRecordSet()).AddTemplate(CreateTwoLevelRecordSet()).SetRepeatHeaderRowsEnabled();
+
+        SheetLayout sut = new(sheet);
+
+        Assert.That(sut.RepeatHeaderRows, Is.EqualTo(new RowRange(0, 1)));
+    }
+
+    [Test]
+    public void Constructor_RepeatHeaderRowsSpecified_ShouldReturnSpecifiedRowsAsIs() {
+        SheetDefinition sheet = new SpreadsheetDocument(new NullRenderer()).CreateSheet("Sheet1");
+        sheet.AddTemplate(CreateGrid(2)).AddTemplate(CreateRecordSet()).SetRepeatHeaderRows(new RowRange(1, 1));
+
+        SheetLayout sut = new(sheet);
+
+        Assert.That(sut.RepeatHeaderRows, Is.EqualTo(new RowRange(1, 1)));
+    }
+
+    [Test]
+    public void Constructor_RepeatHeaderRowsSpecifiedInvalid_ShouldPassThroughForDiagnostics() {
+        SheetDefinition sheet = new SpreadsheetDocument(new NullRenderer()).CreateSheet("Sheet1");
+        sheet.AddTemplate(CreateRecordSet()).SetRepeatHeaderRows(new RowRange(-1, 0));
+
+        SheetLayout sut = new(sheet);
+
+        Assert.That(sut.RepeatHeaderRows, Is.EqualTo(new RowRange(-1, 0)));
+    }
+
+    [Test]
+    public void Constructor_RepeatHeaderRowsEnabledWithoutTable_ShouldBeNull() {
+        SheetDefinition sheet = new SpreadsheetDocument(new NullRenderer()).CreateSheet("Sheet1");
+        sheet.AddTemplate(CreateTitleGrid()).SetRepeatHeaderRowsEnabled();
+
+        SheetLayout sut = new(sheet);
+
+        Assert.That(sut.RepeatHeaderRows, Is.Null);
+    }
+
+    [Test]
+    public void Constructor_RepeatHeaderRowsEnabledWithTableInsideMergedTemplate_ShouldBeNull() {
+        SheetDefinition sheet = new SpreadsheetDocument(new NullRenderer()).CreateSheet("Sheet1");
+        sheet.AddTemplate(new MergedTemplate([CreateRecordSet()])).SetRepeatHeaderRowsEnabled();
+
+        SheetLayout sut = new(sheet);
+
+        Assert.That(sut.RepeatHeaderRows, Is.Null);
+    }
+
+    [Test]
+    public void Constructor_RepeatHeaderRowsEnabledWithRecordSetWithoutColumns_ShouldBeNullAndSkipOtherTables() {
+        SheetDefinition sheet = new SpreadsheetDocument(new NullRenderer()).CreateSheet("Sheet1");
+        sheet.AddTemplate(new RecordSetTemplate<(int Id, string Name)>([(1, "A")]))
+            .AddTemplate(CreateRecordSet())
+            .SetRepeatHeaderRowsEnabled();
+
+        SheetLayout sut = new(sheet);
+
+        Assert.That(sut.RepeatHeaderRows, Is.Null);
+    }
+
+    [Test]
+    public void Constructor_RepeatHeaderRowsEnabledWithDataTableWithoutColumns_ShouldBeNull() {
+        SheetDefinition sheet = new SpreadsheetDocument(new NullRenderer()).CreateSheet("Sheet1");
+        sheet.AddTemplate(new DataTableTemplate(new System.Data.DataTable())).SetRepeatHeaderRowsEnabled();
+
+        SheetLayout sut = new(sheet);
+
+        Assert.That(sut.RepeatHeaderRows, Is.Null);
+    }
+
+    [Test]
+    public void Constructor_TemplatesStartOnNewPage_ShouldUseRowOffsetsOfMarkedTemplates() {
+        SheetDefinition sheet = new SpreadsheetDocument(new NullRenderer()).CreateSheet("Sheet1");
+        sheet.AddTemplate(CreateRows(2)).AddTemplate(CreateRows(5), true).AddTemplate(CreateRows(4), true);
+
+        SheetLayout sut = new(sheet);
+
+        Assert.That(sut.PageBreakRows, Is.EqualTo(new[] { 2, 7 }));
+    }
+
+    [Test]
+    public void Constructor_RecordSetsStartOnNewPage_ShouldUseExpandedFirstRowOfEachRecordSet() {
+        SheetDefinition sheet = new SpreadsheetDocument(new NullRenderer()).CreateSheet("Sheet1");
+        sheet.AddTemplate(CreateGrid(2))
+            .AddTemplate(CreateRecordSet(), true)
+            .AddTemplate(CreateTwoLevelRecordSet(), true);
+
+        SheetLayout sut = new(sheet);
+
+        // 標題 Grid 2 列，第一個 RecordSet 為 1 列標題加 2 列資料
+        Assert.That(sut.PageBreakRows, Is.EqualTo(new[] { 2, 5 }));
+    }
+
+    [Test]
+    public void Constructor_NoTemplateStartsOnNewPage_ShouldHaveEmptyPageBreakRows() {
+        SheetDefinition sheet = new SpreadsheetDocument(new NullRenderer()).CreateSheet("Sheet1");
+        sheet.AddTemplate(CreateRows(2)).AddTemplate(CreateRows(3));
+
+        SheetLayout sut = new(sheet);
+
+        Assert.That(sut.PageBreakRows, Is.Empty);
+    }
+
+    [Test]
+    public void Constructor_FirstTemplateStartsOnNewPage_ShouldNotCreatePageBreak() {
+        SheetDefinition sheet = new SpreadsheetDocument(new NullRenderer()).CreateSheet("Sheet1");
+        sheet.AddTemplate(CreateRows(2), true).AddTemplate(CreateRows(3));
+
+        SheetLayout sut = new(sheet);
+
+        Assert.That(sut.PageBreakRows, Is.Empty);
+    }
+
+    [Test]
+    public void Constructor_EmptyTemplateAtTheEndStartsOnNewPage_ShouldNotCreatePageBreakAfterLastRow() {
+        SheetDefinition sheet = new SpreadsheetDocument(new NullRenderer()).CreateSheet("Sheet1");
+        sheet.AddTemplate(CreateRows(2)).AddTemplate(CreateRows(3)).AddTemplate(CreateRows(0), true);
+
+        SheetLayout sut = new(sheet);
+
+        Assert.That(sut.PageBreakRows, Is.Empty);
+    }
+
+    [Test]
+    public void Constructor_EmptyTemplateStartsOnNewPageBeforeAnotherTemplate_ShouldBreakAtNextTemplate() {
+        SheetDefinition sheet = new SpreadsheetDocument(new NullRenderer()).CreateSheet("Sheet1");
+        sheet.AddTemplate(CreateRows(2)).AddTemplate(CreateRows(0), true).AddTemplate(CreateRows(3));
+
+        SheetLayout sut = new(sheet);
+
+        Assert.That(sut.PageBreakRows, Is.EqualTo(new[] { 2 }));
+    }
+
+    [Test]
+    public void Constructor_AdjacentMarkedTemplatesOnSameRow_ShouldCreateSinglePageBreak() {
+        SheetDefinition sheet = new SpreadsheetDocument(new NullRenderer()).CreateSheet("Sheet1");
+        sheet.AddTemplate(CreateRows(2)).AddTemplate(CreateRows(0), true).AddTemplate(CreateRows(3), true);
+
+        SheetLayout sut = new(sheet);
+
+        Assert.That(sut.PageBreakRows, Is.EqualTo(new[] { 2 }));
+    }
+
+    [Test]
+    public void Constructor_PageBreakTemplateInsideMergedTemplate_ShouldUseMergedTemplateRowsAsOneTemplate() {
+        SheetDefinition sheet = new SpreadsheetDocument(new NullRenderer()).CreateSheet("Sheet1");
+        sheet.AddTemplate(CreateRows(2))
+            .AddTemplate(new MergedTemplate([CreateRows(1), CreateRows(2)]), true)
+            .AddTemplate(CreateRows(1), true);
+
+        SheetLayout sut = new(sheet);
+
+        Assert.That(sut.PageBreakRows, Is.EqualTo(new[] { 2, 5 }));
+    }
+
+    private static StubSheetTemplate CreateRows(int rowCount) {
+        return new StubSheetTemplate(new TemplateLayout([], rowCount, new Dictionary<int, double?>()));
+    }
+
+    private static GridTemplate CreateGrid(int rowCount) {
+        return new GridTemplate().CreateCell("Title", columnSpan: 2, rowSpan: rowCount);
+    }
+
+    private static RecordSetTemplate<(int Id, string Name)> CreateTwoLevelRecordSet() {
+        RecordSetTemplate<(int Id, string Name)> template = new([(1, "A"), (2, "B")]);
+        template.Columns.Add("Group");
+        template.Columns.GetLastColumn().ChildColumns
+            .Add("Id", x => x.Id)
+            .Add("Name", x => x.Name);
+        return template;
     }
 
     private static GridTemplate CreateTitleGrid() {

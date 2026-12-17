@@ -119,8 +119,14 @@ internal sealed class ExcelRendererTests {
         using XLWorkbook workbook = new(stream);
         string actual = NormalizeLineEndings(CreateWorkbookSnapshotJson(workbook));
         string expected = NormalizeLineEndings(ReadGoldenFile("styled-sheet.json", actual));
+        (string? normalName, double normalSize) = ExcelRendererDefaultFontTests.ReadNormalFont(bytes);
 
-        Assert.That(actual, Is.EqualTo(expected));
+        // 快照由 ClosedXML 讀回，其 DefaultFont 取自第一個儲存格格式（Calibri），因此另行直接檢查 Normal 字型
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(actual, Is.EqualTo(expected));
+            Assert.That(normalName, Is.EqualTo("Consolas"));
+            Assert.That(normalSize, Is.EqualTo(11));
+        }
     }
 
     [Test]
@@ -200,6 +206,24 @@ internal sealed class ExcelRendererTests {
             .AddTemplate(CreateRecordSetTemplate());
 
         Assert.That(RenderAutoFilterAddress(document), Is.EqualTo("$B$1:$B$3"));
+    }
+
+    [TestCase(16383, 0, 2, 1)]
+    [TestCase(0, 1048575, 1, 2)]
+    [TestCase(-1, 0, 1, 1)]
+    [TestCase(0, -1, 1, 1)]
+    [TestCase(0, 0, 0, 1)]
+    [TestCase(0, 0, 1, 0)]
+    public void Render_AutoFilterRangeIsInvalid_ShouldSkipAutoFilter(int column, int row, int columnSpan, int rowSpan) {
+        SpreadsheetDocument document = new(new ExcelRenderer());
+        document.CreateSheet("Filter")
+            .SetAutoFilterRange(new CellRange(column, row, columnSpan, rowSpan))
+            .AddTemplate(CreateRecordSetTemplate());
+
+        using MemoryStream stream = new(document.Export());
+        using XLWorkbook workbook = new(stream);
+
+        Assert.That(workbook.Worksheet(1).AutoFilter.IsEnabled, Is.False);
     }
 
     [Test]

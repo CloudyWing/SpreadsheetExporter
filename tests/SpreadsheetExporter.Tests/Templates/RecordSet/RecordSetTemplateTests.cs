@@ -18,6 +18,26 @@ namespace CloudyWing.SpreadsheetExporter.Tests.Templates.RecordSet {
         }
 
         [Test]
+        public void HeaderRowSpan_SingleLevelColumns_ShouldBeOne() {
+            template.Columns.Add("Column 1").Add("Column 2");
+
+            Assert.That(((ITableTemplate)template).HeaderRowSpan, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void HeaderRowSpan_TwoLevelColumns_ShouldBeTwo() {
+            template.Columns.Add("Group");
+            template.Columns.GetLastColumn().ChildColumns.Add("Child Column 1").Add("Child Column 2");
+
+            Assert.That(((ITableTemplate)template).HeaderRowSpan, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void HeaderRowSpan_NoColumns_ShouldBeZero() {
+            Assert.That(((ITableTemplate)template).HeaderRowSpan, Is.Zero);
+        }
+
+        [Test]
         public void GetLayout_NoColumns_ShouldReturnLayoutWithEmptyCells() {
             TemplateLayout layout = template.GetLayout();
 

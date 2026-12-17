@@ -79,6 +79,8 @@ public class RecordSetTemplate<T> : ISheetTemplate, ITableTemplate, IColumnWidth
     /// <value>The row span.</value>
     public int RowSpan => CachedDataSource!.Count + Columns.RowSpan;
 
+    int ITableTemplate.HeaderRowSpan => Columns.RowSpan;
+
     private static IEnumerable<Cell> GetHeaderCells(RecordSetColumnCollection<T> columns) {
         foreach (RecordSetColumnBase<T> column in columns) {
             yield return new Cell {

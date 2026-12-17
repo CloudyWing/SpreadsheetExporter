@@ -13,9 +13,6 @@ namespace CloudyWing.SpreadsheetExporter;
 /// sheet is renamed, for example when a duplicate name is changed to <c>name(1)</c>. Use the final sheet name.
 /// </remarks>
 public sealed class WorkbookHyperlink : CellHyperlink {
-    private const int MaxColumn = 16384;
-    private const int MaxRow = 1048576;
-
     private static readonly Regex AddressRegex = new(
         @"^\$?(?<c1>[A-Za-z]{1,3})\$?(?<r1>[0-9]{1,7})(:\$?(?<c2>[A-Za-z]{1,3})\$?(?<r2>[0-9]{1,7}))?\z",
         RegexOptions.CultureInvariant,
@@ -122,6 +119,8 @@ public sealed class WorkbookHyperlink : CellHyperlink {
         }
 
         int rowNumber = int.Parse(row, NumberStyles.None, CultureInfo.InvariantCulture);
-        return columnNumber <= MaxColumn && rowNumber >= 1 && rowNumber <= MaxRow;
+        return columnNumber <= ExcelWorksheetLimits.MaxColumnCount
+            && rowNumber >= 1
+            && rowNumber <= ExcelWorksheetLimits.MaxRowCount;
     }
 }

@@ -95,6 +95,47 @@ internal sealed class JsonSchemaValidationTests {
         Assert.That(results.IsValid, Is.False);
     }
 
+    [TestCase("""[ { "PageSettings": { "FitToPagesWide": 1 }, "Templates": [] } ]""")]
+    [TestCase("""[ { "PageSettings": { "FitToPagesWide": "2" }, "Templates": [] } ]""")]
+    [TestCase("""[ { "PageSettings": { "FitToPagesWide": null }, "Templates": [] } ]""")]
+    [TestCase("""[ { "IsRepeatHeaderRowsEnabled": true, "Templates": [] } ]""")]
+    [TestCase("""[ { "RepeatHeaderRows": { "Row": 0, "RowSpan": 2 }, "Templates": [] } ]""")]
+    [TestCase("""[ { "RepeatHeaderRows": { "Row": "1", "RowSpan": "2" }, "Templates": [] } ]""")]
+    [TestCase("""[ { "RepeatHeaderRows": null, "Templates": [] } ]""")]
+    [TestCase("""[ { "Templates": [ { "Type": "Grid", "StartsOnNewPage": true, "Rows": [] } ] } ]""")]
+    [TestCase("""[ { "Templates": [ { "Type": "Grid", "StartsOnNewPage": "false", "Rows": [] } ] } ]""")]
+    [TestCase("""[ { "Templates": [ { "Type": "RecordSet", "StartsOnNewPage": true, "Columns": [], "Records": [] } ] } ]""")]
+    [TestCase("""[ { "Templates": [ { "Type": "Grid", "StartsOnNewPage": null, "Rows": [] } ] } ]""")]
+    [TestCase("""[ { "Templates": [ { "Type": "Merged", "StartsOnNewPage": true, "Templates": [] } ] } ]""")]
+    [TestCase("""[ { "Templates": [ { "Type": "Merged", "Templates": [ { "Type": "Grid", "StartsOnNewPage": null, "Rows": [] } ] } ] } ]""")]
+    public void SpreadsheetExporterSchema_PrintSettingsJson_ShouldBeValid(string json) {
+        JsonSchema schema = LoadSchema();
+        using JsonDocument template = JsonDocument.Parse(json);
+
+        EvaluationResults results = schema.Evaluate(template.RootElement, EvaluationOptions);
+
+        Assert.That(results.IsValid, Is.True, CreateFailureMessage(results));
+    }
+
+    [TestCase("""[ { "PageSettings": { "FitToPagesWide": "abc" }, "Templates": [] } ]""")]
+    [TestCase("""[ { "PageSettings": { "FitToPagesWide": true }, "Templates": [] } ]""")]
+    [TestCase("""[ { "RepeatHeaderRows": { "Row": 0 }, "Templates": [] } ]""")]
+    [TestCase("""[ { "RepeatHeaderRows": { "RowSpan": 1 }, "Templates": [] } ]""")]
+    [TestCase("""[ { "RepeatHeaderRows": true, "Templates": [] } ]""")]
+    [TestCase("""[ { "IsRepeatHeaderRowsEnabled": "yes", "Templates": [] } ]""")]
+    [TestCase("""[ { "Templates": [ { "Type": "Grid", "StartsOnNewPage": "x", "Rows": [] } ] } ]""")]
+    [TestCase("""[ { "Templates": [ { "Type": "Grid", "StartsOnNewPage": 1, "Rows": [] } ] } ]""")]
+    [TestCase("""[ { "Templates": [ { "Type": "Merged", "Templates": [ { "Type": "Grid", "StartsOnNewPage": true, "Rows": [] } ] } ] } ]""")]
+    [TestCase("""[ { "Templates": [ { "Type": "Merged", "Templates": [ { "Type": "Grid", "StartsOnNewPage": false, "Rows": [] } ] } ] } ]""")]
+    public void SpreadsheetExporterSchema_InvalidPrintSettingsJson_ShouldFail(string json) {
+        JsonSchema schema = LoadSchema();
+        using JsonDocument template = JsonDocument.Parse(json);
+
+        EvaluationResults results = schema.Evaluate(template.RootElement, EvaluationOptions);
+
+        Assert.That(results.IsValid, Is.False);
+    }
+
     [Test]
     public void SpreadsheetExporterSchema_CustomTemplateType_ShouldBeValid() {
         JsonSchema schema = LoadSchema();

@@ -13,6 +13,7 @@ namespace CloudyWing.SpreadsheetExporter;
 public class SheetDefinition {
     private readonly Dictionary<int, double> columnWidths = [];
     private readonly List<ISheetTemplate> templates = [];
+    private readonly SortedSet<int> pageBreakTemplateIndexes = [];
     private ReadOnlyDictionary<int, double>? columnWidthsReadOnly;
     private ReadOnlyCollection<ISheetTemplate>? templatesReadOnly;
 
@@ -86,6 +87,21 @@ public class SheetDefinition {
     public CellRange? AutoFilterRange { get; set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether header rows are repeated at the top of every printed page.
+    /// </summary>
+    /// <value><see langword="true"/> to repeat header rows; otherwise, <see langword="false"/>. Default is <see langword="false"/>.</value>
+    public bool IsRepeatHeaderRowsEnabled { get; set; }
+
+    /// <summary>
+    /// Gets or sets the zero-based rows to repeat at the top of every printed page.
+    /// </summary>
+    /// <value>
+    /// The rows to repeat, or <see langword="null"/> to let <see cref="SheetLayout.RepeatHeaderRows"/> determine them.
+    /// The rows are used only when <see cref="IsRepeatHeaderRowsEnabled"/> is <see langword="true"/>.
+    /// </value>
+    public RowRange? RepeatHeaderRows { get; set; }
+
+    /// <summary>
     /// Gets a dictionary of arbitrary metadata for renderer-specific extensions.
     /// </summary>
     /// <value>The metadata dictionary.</value>
@@ -95,6 +111,11 @@ public class SheetDefinition {
     /// Gets the named styles registered for this sheet.
     /// </summary>
     public SpreadsheetStyleRegistry Styles { get; private set; } = new();
+
+    /// <summary>
+    /// Gets the zero-based indexes in <see cref="Templates"/> of the templates that start on a new page.
+    /// </summary>
+    internal IReadOnlyCollection<int> PageBreakTemplateIndexes => pageBreakTemplateIndexes;
 
     /// <summary>
     /// Sets the name of the sheet.
@@ -163,6 +184,27 @@ public class SheetDefinition {
     }
 
     /// <summary>
+    /// Sets a value indicating whether header rows are repeated at the top of every printed page.
+    /// </summary>
+    /// <param name="enabled">Whether to repeat header rows.</param>
+    /// <returns>The current <see cref="SheetDefinition"/> instance.</returns>
+    public SheetDefinition SetRepeatHeaderRowsEnabled(bool enabled = true) {
+        IsRepeatHeaderRowsEnabled = enabled;
+        return this;
+    }
+
+    /// <summary>
+    /// Enables repeating header rows for this sheet and applies it to the specified rows.
+    /// </summary>
+    /// <param name="rows">The zero-based rows to repeat at the top of every printed page.</param>
+    /// <returns>The current <see cref="SheetDefinition"/> instance.</returns>
+    public SheetDefinition SetRepeatHeaderRows(RowRange rows) {
+        RepeatHeaderRows = rows;
+        IsRepeatHeaderRowsEnabled = true;
+        return this;
+    }
+
+    /// <summary>
     /// Configures the page settings for this sheet.
     /// </summary>
     /// <param name="configure">An action that configures the <see cref="PageSettings"/>.</param>
@@ -205,6 +247,23 @@ public class SheetDefinition {
     public SheetDefinition AddTemplate(ISheetTemplate template) {
         templates.Add(template);
         return this;
+    }
+
+    /// <summary>
+    /// Adds a template to this sheet and optionally starts it on a new printed page.
+    /// </summary>
+    /// <param name="template">The template to add.</param>
+    /// <param name="startsOnNewPage">
+    /// <see langword="true"/> to start the first row of the template on a new printed page; otherwise, <see langword="false"/>.
+    /// The first template of a sheet is already at the top of the first page, so it does not add a page break.
+    /// </param>
+    /// <returns>The current <see cref="SheetDefinition"/> instance.</returns>
+    public SheetDefinition AddTemplate(ISheetTemplate template, bool startsOnNewPage) {
+        if (startsOnNewPage) {
+            pageBreakTemplateIndexes.Add(templates.Count);
+        }
+
+        return AddTemplate(template);
     }
 
     /// <summary>

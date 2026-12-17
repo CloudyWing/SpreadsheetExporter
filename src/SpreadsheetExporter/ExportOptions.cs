@@ -5,7 +5,8 @@ namespace CloudyWing.SpreadsheetExporter;
 /// </summary>
 public sealed record ExportOptions {
     /// <summary>
-    /// Gets the default options, which export without validation, matching <see cref="SpreadsheetDocument.Export()"/>.
+    /// Gets the default options, which export without optional validation,
+    /// matching <see cref="SpreadsheetDocument.Export()"/>. The manual page break limit is always checked.
     /// </summary>
     public static ExportOptions Default { get; } = new();
 

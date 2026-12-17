@@ -113,7 +113,7 @@ internal static class RendererCapabilityValidator {
             );
         }
 
-        if (UsesPageSettings(layout.PageSettings)) {
+        if (UsesPageSettings(layout)) {
             AddUnsupportedDiagnostic(
                 diagnostics,
                 reportedCapabilities,
@@ -229,9 +229,13 @@ internal static class RendererCapabilityValidator {
         ));
     }
 
-    private static bool UsesPageSettings(PageSettings pageSettings) {
+    private static bool UsesPageSettings(SheetLayout layout) {
+        PageSettings pageSettings = layout.PageSettings;
         return pageSettings.PageOrientation != PageOrientation.Portrait
-            || pageSettings.PaperSize.Value != PaperSize.A4.Value;
+            || pageSettings.PaperSize.Value != PaperSize.A4.Value
+            || pageSettings.FitToPagesWide.HasValue
+            || layout.RepeatHeaderRows.HasValue
+            || layout.PageBreakRows.Count > 0;
     }
 
     private static CellSource CreateSheetSource(SheetLayout layout, int sheetIndex) {

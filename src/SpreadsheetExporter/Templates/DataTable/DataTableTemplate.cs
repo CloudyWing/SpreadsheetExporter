@@ -99,6 +99,8 @@ public class DataTableTemplate(System.Data.DataTable dataTable) : ISheetTemplate
     /// </value>
     public int RowSpan => DataTable.Rows.Count + 1;
 
+    int ITableTemplate.HeaderRowSpan => 1;
+
     private IEnumerable<Cell> GetHeaderCells() {
         for (int i = 0; i < Columns.Count; i++) {
             DataTableColumn column = Columns[i];
