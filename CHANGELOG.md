@@ -1,5 +1,11 @@
 # Changelog
 
+## v3.5.1 (2026-12-23)
+
+### Dependencies
+
+- `CloudyWing.SpreadsheetExporter.Renderer.ClosedXML` 相依的 `DocumentFormat.OpenXml` 由 3.1.1 升級至 3.5.1。
+
 ## v3.5.0 (2026-12-17)
 
 ### New Features
