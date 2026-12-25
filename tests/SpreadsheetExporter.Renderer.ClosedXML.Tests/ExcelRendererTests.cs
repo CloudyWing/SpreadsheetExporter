@@ -45,6 +45,7 @@ internal sealed class ExcelRendererTests {
             Assert.That(capabilities.SupportsImages, Is.True);
             Assert.That(capabilities.SupportsHeaderFooter, Is.True);
             Assert.That(capabilities.SupportsPageMargins, Is.True);
+            Assert.That(capabilities.SupportsDocumentProperties, Is.True);
         }
     }
 

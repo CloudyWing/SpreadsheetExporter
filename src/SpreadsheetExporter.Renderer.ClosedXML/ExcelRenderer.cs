@@ -36,7 +36,8 @@ public class ExcelRenderer : ISpreadsheetRendererWithCapabilities, ISpreadsheetS
         SupportsRowOutlines = true,
         SupportsImages = true,
         SupportsHeaderFooter = true,
-        SupportsPageMargins = true
+        SupportsPageMargins = true,
+        SupportsDocumentProperties = true
     };
     private readonly ExcelRendererOptions options;
 
@@ -136,6 +137,11 @@ public class ExcelRenderer : ISpreadsheetRendererWithCapabilities, ISpreadsheetS
         try {
             if (GetDefaultFont(contextArray) is CellFont defaultFont) {
                 SetDefaultFont(workbook, defaultFont);
+            }
+
+            // 屬性屬於整份文件，沿用第一個 layout 的設定
+            if (contextArray.FirstOrDefault()?.DocumentProperties is DocumentProperties properties) {
+                SetDocumentProperties(workbook, properties);
             }
 
             foreach (SheetLayout context in contextArray) {
@@ -253,6 +259,24 @@ public class ExcelRenderer : ISpreadsheetRendererWithCapabilities, ISpreadsheetS
         }
 
         stylesheet.Save();
+    }
+
+    private static void SetDocumentProperties(XLWorkbook workbook, DocumentProperties properties) {
+        if (!string.IsNullOrEmpty(properties.Title)) {
+            workbook.Properties.Title = properties.Title;
+        }
+
+        if (!string.IsNullOrEmpty(properties.Author)) {
+            workbook.Properties.Author = properties.Author;
+        }
+
+        if (!string.IsNullOrEmpty(properties.Company)) {
+            workbook.Properties.Company = properties.Company;
+        }
+
+        if (!string.IsNullOrEmpty(properties.Subject)) {
+            workbook.Properties.Subject = properties.Subject;
+        }
     }
 
     private static void SetDefaultFont(XLWorkbook workbook, CellFont font) {

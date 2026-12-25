@@ -31,6 +31,7 @@ SpreadsheetDocument document = new SpreadsheetDocument(renderer);
 
 | 屬性 | 說明 |
 | --- | --- |
+| `Properties` | 文件屬性，包含 `Title`、`Author`、`Company` 與 `Subject` |
 | `DefaultFont` | 活頁簿的預設字型，對應 Excel 的 Normal 樣式；未指定字型的儲存格使用此字型，Excel 也依此字型換算欄寬的像素寬度。`null` 代表使用 renderer 預設值 |
 | `DefaultSheetName` | 自動產生工作表名稱時使用的前綴（預設值：「工作表」） |
 | `Styles` | 文件層級 named styles，供 JSON template 以 style name 引用 |
@@ -42,6 +43,19 @@ SpreadsheetDocument document = SpreadsheetManager.CreateDocument();
 document.DefaultFont = new CellFont("Calibri", 11);
 document.DefaultSheetName = "Sheet";
 ```
+
+文件屬性可透過 `Properties` 逐一設定，或以 `ConfigureProperties` 一次設定：
+
+```csharp
+document.ConfigureProperties(properties => {
+    properties.Title = "銷售報表";
+    properties.Author = "業務部";
+    properties.Company = "CloudyWing";
+    properties.Subject = "第一季";
+});
+```
+
+值為 `null` 或空字串時不寫入檔案。含有 XML 不允許的字元時拋出 `ArgumentException`。
 
 文件層級 named styles 可透過 `UseStyles(...)` 設定：
 
@@ -771,6 +785,7 @@ template 使用 `StyleName`、`HeaderStyleName` 或 `FieldStyleName` 引用時�
 - 儲存格圖片（`Cell.ImageGenerator`）。
 - 列分組（`RecordOutlineLevelSelector`）與分組摘要列位置。
 - 錨點名稱與 `AnchorHyperlink`。
+- 文件屬性（`SpreadsheetDocument.Properties`）。
 
 ### JSON 錯誤診斷
 
@@ -927,6 +942,7 @@ if (renderer is ISpreadsheetRendererWithCapabilities capableRenderer) {
 | `SupportsImages` | 任一儲存格設定了 `ImageGenerator` |
 | `SupportsHeaderFooter` | 任一工作表設定了頁首或頁尾 |
 | `SupportsPageMargins` | 任一工作表設定了邊界或水平置中 |
+| `SupportsDocumentProperties` | 文件屬性有任一非空值 |
 
 ```csharp
 IReadOnlyList<LayoutDiagnostic> diagnostics = document.GetRendererCapabilityDiagnostics();

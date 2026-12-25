@@ -78,4 +78,9 @@ public sealed record RendererCapabilities {
     /// Gets a value indicating whether the renderer supports page margins and horizontal centering.
     /// </summary>
     public bool SupportsPageMargins { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether the renderer supports document properties.
+    /// </summary>
+    public bool SupportsDocumentProperties { get; init; }
 }

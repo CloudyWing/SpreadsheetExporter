@@ -63,6 +63,11 @@ public sealed class SpreadsheetDocument {
     public CellFont? DefaultFont { get; set; }
 
     /// <summary>
+    /// Gets the document properties, such as the title and author.
+    /// </summary>
+    public DocumentProperties Properties { get; } = new();
+
+    /// <summary>
     /// Gets the named styles registered for this document.
     /// </summary>
     public SpreadsheetStyleRegistry Styles { get; private set; } = new();
@@ -89,6 +94,18 @@ public sealed class SpreadsheetDocument {
     /// </remarks>
     public SpreadsheetDocument SetDefaultFont(CellFont? defaultFont) {
         DefaultFont = defaultFont;
+        return this;
+    }
+
+    /// <summary>
+    /// Configures the document properties.
+    /// </summary>
+    /// <param name="configure">The action that sets the properties.</param>
+    /// <returns>The current <see cref="SpreadsheetDocument"/> instance.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="configure"/> is <see langword="null"/>.</exception>
+    public SpreadsheetDocument ConfigureProperties(Action<DocumentProperties> configure) {
+        ArgumentNullException.ThrowIfNull(configure);
+        configure(Properties);
         return this;
     }
 
@@ -188,7 +205,9 @@ public sealed class SpreadsheetDocument {
     /// </returns>
     public IReadOnlyList<LayoutDiagnostic> GetRendererCapabilityDiagnostics() {
         return renderer is ISpreadsheetRendererWithCapabilities capableRenderer
-            ? RendererCapabilityValidator.GetDiagnostics(sheets, DefaultFont, capableRenderer.Capabilities)
+            ? RendererCapabilityValidator.GetDiagnostics(
+                BuildLayouts(GetTemplateLayouts()), DefaultFont, capableRenderer.Capabilities
+            )
             : [];
     }
 
@@ -406,7 +425,9 @@ public sealed class SpreadsheetDocument {
 
     private List<SheetLayout> BuildLayouts(IReadOnlyList<IReadOnlyList<TemplateLayout>> templateLayouts) {
         return sheets
-            .Select((sheet, index) => new SheetLayout(sheet, DefaultFont, templateLayouts[index]))
+            .Select((sheet, index) => new SheetLayout(sheet, DefaultFont, templateLayouts[index]) {
+                DocumentProperties = Properties
+            })
             .ToList();
     }
 

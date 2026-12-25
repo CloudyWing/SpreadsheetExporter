@@ -5,18 +5,6 @@ namespace CloudyWing.SpreadsheetExporter;
 
 internal static class RendererCapabilityValidator {
     internal static IReadOnlyList<LayoutDiagnostic> GetDiagnostics(
-        IReadOnlyList<SheetDefinition> sheets,
-        CellFont? defaultFont,
-        RendererCapabilities capabilities
-    ) {
-        List<SheetLayout> layouts = sheets
-            .Select(sheet => new SheetLayout(sheet, defaultFont))
-            .ToList();
-
-        return GetDiagnostics(layouts, defaultFont, capabilities);
-    }
-
-    internal static IReadOnlyList<LayoutDiagnostic> GetDiagnostics(
         IReadOnlyList<SheetLayout> layouts,
         CellFont? defaultFont,
         RendererCapabilities capabilities
@@ -25,6 +13,19 @@ internal static class RendererCapabilityValidator {
         HashSet<string> reportedCapabilities = [];
 
         AppendDocumentDiagnostics(diagnostics, reportedCapabilities, layouts.Count, defaultFont, capabilities);
+
+        // 文件屬性與 renderer 相同，取第一個版面
+        if (layouts.Count > 0 && layouts[0].DocumentProperties is { IsEmpty: false }) {
+            AddUnsupportedDiagnostic(
+                diagnostics,
+                reportedCapabilities,
+                capabilities.SupportsDocumentProperties,
+                nameof(RendererCapabilities.SupportsDocumentProperties),
+                "Renderer capability 'SupportsDocumentProperties' is disabled, but the document properties are set.",
+                null,
+                null
+            );
+        }
 
         for (int sheetIndex = 0; sheetIndex < layouts.Count; sheetIndex++) {
             AppendSheetDiagnostics(diagnostics, reportedCapabilities, layouts[sheetIndex], sheetIndex, capabilities);

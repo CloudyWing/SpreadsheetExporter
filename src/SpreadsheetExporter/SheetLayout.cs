@@ -150,6 +150,15 @@ public class SheetLayout {
     /// </remarks>
     public CellFont? DefaultFont { get; }
 
+    /// <summary>
+    /// Gets the document properties.
+    /// </summary>
+    /// <value>
+    /// The properties of the document that created this layout, or <see langword="null"/> when the layout is created
+    /// without a document.
+    /// </value>
+    public DocumentProperties? DocumentProperties { get; internal init; }
+
     internal void ReplaceCells(IReadOnlyList<Cell> cells) {
         Cells = cells;
     }

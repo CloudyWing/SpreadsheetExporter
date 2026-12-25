@@ -136,3 +136,18 @@ CloudyWing.SpreadsheetExporter.HeaderFooterSection.AddText(string! text) -> Clou
 CloudyWing.SpreadsheetExporter.HeaderFooterSection.AddTotalPages() -> CloudyWing.SpreadsheetExporter.HeaderFooterSection!
 CloudyWing.SpreadsheetExporter.HeaderFooterSection.AddPageNumber() -> CloudyWing.SpreadsheetExporter.HeaderFooterSection!
 CloudyWing.SpreadsheetExporter.HeaderFooterSection.Clear() -> CloudyWing.SpreadsheetExporter.HeaderFooterSection!
+CloudyWing.SpreadsheetExporter.DocumentProperties
+CloudyWing.SpreadsheetExporter.DocumentProperties.DocumentProperties() -> void
+CloudyWing.SpreadsheetExporter.DocumentProperties.Title.get -> string?
+CloudyWing.SpreadsheetExporter.DocumentProperties.Title.set -> void
+CloudyWing.SpreadsheetExporter.DocumentProperties.Author.get -> string?
+CloudyWing.SpreadsheetExporter.DocumentProperties.Author.set -> void
+CloudyWing.SpreadsheetExporter.DocumentProperties.Company.get -> string?
+CloudyWing.SpreadsheetExporter.DocumentProperties.Company.set -> void
+CloudyWing.SpreadsheetExporter.DocumentProperties.Subject.set -> void
+CloudyWing.SpreadsheetExporter.DocumentProperties.Subject.get -> string?
+CloudyWing.SpreadsheetExporter.RendererCapabilities.SupportsDocumentProperties.get -> bool
+CloudyWing.SpreadsheetExporter.RendererCapabilities.SupportsDocumentProperties.init -> void
+CloudyWing.SpreadsheetExporter.SpreadsheetDocument.Properties.get -> CloudyWing.SpreadsheetExporter.DocumentProperties!
+CloudyWing.SpreadsheetExporter.SpreadsheetDocument.ConfigureProperties(System.Action<CloudyWing.SpreadsheetExporter.DocumentProperties!>! configure) -> CloudyWing.SpreadsheetExporter.SpreadsheetDocument!
+CloudyWing.SpreadsheetExporter.SheetLayout.DocumentProperties.get -> CloudyWing.SpreadsheetExporter.DocumentProperties?

@@ -415,7 +415,7 @@ internal class SpreadsheetDocumentTests {
         string[] messages = diagnostics.Select(x => x.Message).ToArray();
 
         using (Assert.EnterMultipleScope()) {
-            Assert.That(diagnostics, Has.Count.EqualTo(15));
+            Assert.That(diagnostics, Has.Count.EqualTo(16));
             Assert.That(
                 diagnostics.Select(x => x.Code),
                 Is.All.EqualTo(LayoutDiagnosticCodes.UnsupportedRendererCapability)
@@ -435,6 +435,7 @@ internal class SpreadsheetDocumentTests {
             Assert.That(messages, Has.Some.Contains(nameof(RendererCapabilities.SupportsImages)));
             Assert.That(messages, Has.Some.Contains(nameof(RendererCapabilities.SupportsHeaderFooter)));
             Assert.That(messages, Has.Some.Contains(nameof(RendererCapabilities.SupportsPageMargins)));
+            Assert.That(messages, Has.Some.Contains(nameof(RendererCapabilities.SupportsDocumentProperties)));
         }
     }
 
@@ -507,7 +508,8 @@ internal class SpreadsheetDocumentTests {
             SupportsRowOutlines = true,
             SupportsImages = true,
             SupportsHeaderFooter = true,
-            SupportsPageMargins = true
+            SupportsPageMargins = true,
+            SupportsDocumentProperties = true
         };
         SpreadsheetDocument sut = CreateDocumentUsingAllCapabilities(new CapabilityRenderer(capabilities));
 
@@ -2724,6 +2726,7 @@ internal class SpreadsheetDocumentTests {
         SpreadsheetDocument document = new(renderer) {
             DefaultFont = new CellFont("Calibri", 11)
         };
+        document.Properties.Title = "Capabilities";
 
         SheetDefinition sheet = document.CreateSheet("Capabilities");
         sheet.SetFreezePanes(1, 1);
