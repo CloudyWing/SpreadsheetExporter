@@ -4,7 +4,7 @@ Templates 定義工作表儲存格的結構與內容。SpreadsheetExporter 提�
 
 ## 本文內容
 
-- [GridTemplate](#gridtemplate) - 手動逐格配置
+- [GridTemplate](#gridtemplate) - 手動逐格配置，含圖片與超連結
 - [DataTableTemplate](#datatabletemplate) - 基於 DataTable 的匯出
 - [RecordSetTemplate](#recordsettemplate) - 強型別集合，含多層標題與列分組
 - [MergedTemplate](#mergedtemplate) - 合併多個 templates
@@ -65,7 +65,7 @@ template.CreateRow()
 
 ### 完整自訂儲存格
 
-使用 `Action<Cell>` 多載可同時設定值、公式、資料驗證、超連結與錨點名稱：
+使用 `Action<Cell>` 多載可同時設定值、公式、資料驗證、超連結、圖片與錨點名稱：
 
 ```csharp
 template.CreateRow();
@@ -78,6 +78,26 @@ template.CreateCell(cell => {
     };
 });
 ```
+
+### 圖片
+
+以 `ImageGenerator` 在儲存格放置 PNG 或 JPEG 圖片，例如公司 Logo：
+
+```csharp
+CellImage logo = new CellImage(File.ReadAllBytes("logo.png")) { Width = 120, OffsetX = 4, OffsetY = 2 };
+
+template.CreateRow(48);
+template.CreateCell(cell => cell.ImageGenerator = (_, _) => logo, columnSpan: 2);
+```
+
+- **大小**：`Width` 與 `Height` 的單位為像素（96 DPI）。兩者都不設定時使用圖片原始大小，只設定一邊時另一邊依原始比例計算。
+- **原始大小**：取自圖檔的像素數，一個圖片像素對應一個螢幕像素。圖檔的 DPI 與 JPEG 的 EXIF 方向不套用，需要旋轉時請先處理圖檔。
+- **位置**：圖片固定在儲存格左上角，合併儲存格以左上角儲存格為準。`OffsetX` 與 `OffsetY` 不能超過該儲存格第一欄的欄寬與第一列的列高，超過時圖片停在欄的右緣或列的下緣。
+- **列高與欄寬**：圖片不會撐大儲存格，請自行設定足夠的列高與欄寬。
+- **檔案大小**：`CellImage` 可由多個儲存格與工作表共用，但每放置一次，檔案就多一份圖片內容。重複使用的 Logo 請先壓縮。
+- **支援格式**：內容不是 PNG 或 JPEG，或檔案缺少影像資料時，建構子拋出 `ArgumentException`。建構子只檢查檔案結構，不檢查像素資料是否損壞。
+- **並用**：圖片可與值、公式、超連結、資料驗證設定在同一個儲存格。
+- **Renderer 支援**：Renderer 須宣告 `RendererCapabilities.SupportsImages`。內建的 ClosedXML renderer 支援圖片。
 
 ### 超連結
 

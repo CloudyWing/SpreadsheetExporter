@@ -206,6 +206,19 @@ internal static class RendererCapabilityValidator {
                 );
             }
 
+            if (cell.ImageGenerator is not null) {
+                AddUnsupportedDiagnostic(
+                    diagnostics,
+                    reportedCapabilities,
+                    capabilities.SupportsImages,
+                    nameof(RendererCapabilities.SupportsImages),
+                    "Renderer capability 'SupportsImages' is disabled, "
+                    + $"but sheet '{layout.SheetName}' uses images.",
+                    range,
+                    cellSource
+                );
+            }
+
             // 判定框線需要呼叫 CellStyleGenerator，只在尚未回報且 renderer 不支援時呼叫
             if (!capabilities.SupportsCellBorderSides
                 && !reportedCapabilities.Contains(nameof(RendererCapabilities.SupportsCellBorderSides))

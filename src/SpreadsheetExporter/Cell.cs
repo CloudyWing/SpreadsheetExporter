@@ -52,6 +52,17 @@ public class Cell {
     public CellGenerator<CellHyperlink?>? HyperlinkGenerator { get; set; }
 
     /// <summary>
+    /// Gets or sets the cell image generator. Pass the cell index and row index to the generator. The index start at 0.
+    /// </summary>
+    /// <value>
+    /// The image anchored to the cell. Returns <see langword="null"/> when the cell has no image.
+    /// </value>
+    /// <remarks>
+    /// The image is independent of the value, formula, hyperlink, and data validation of the cell.
+    /// </remarks>
+    public CellGenerator<CellImage?>? ImageGenerator { get; set; }
+
+    /// <summary>
     /// Gets or sets the anchor name that <see cref="AnchorHyperlink"/> uses to link to this cell.
     /// </summary>
     /// <value>
@@ -117,6 +128,14 @@ public class Cell {
     /// <returns>The hyperlink, or <c>null</c> if no hyperlink is specified.</returns>
     public CellHyperlink? GetHyperlink() {
         return HyperlinkGenerator?.Invoke(Point.X, Point.Y);
+    }
+
+    /// <summary>
+    /// Gets the image.
+    /// </summary>
+    /// <returns>The image, or <c>null</c> if no image is specified.</returns>
+    public CellImage? GetImage() {
+        return ImageGenerator?.Invoke(Point.X, Point.Y);
     }
 
     /// <summary>

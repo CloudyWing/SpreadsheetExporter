@@ -84,3 +84,27 @@ CloudyWing.SpreadsheetExporter.Cell.AnchorName.set -> void
 CloudyWing.SpreadsheetExporter.AnchorHyperlink.AnchorName.get -> string!
 CloudyWing.SpreadsheetExporter.Templates.RecordSet.RecordSetTemplate<T>.RecordAnchorNameSelector.get -> System.Func<T, string?>?
 CloudyWing.SpreadsheetExporter.Templates.RecordSet.RecordSetTemplate<T>.RecordAnchorNameSelector.set -> void
+CloudyWing.SpreadsheetExporter.CellImageFormat
+CloudyWing.SpreadsheetExporter.CellImageFormat.Png = 0 -> CloudyWing.SpreadsheetExporter.CellImageFormat
+CloudyWing.SpreadsheetExporter.CellImageFormat.Jpeg = 1 -> CloudyWing.SpreadsheetExporter.CellImageFormat
+CloudyWing.SpreadsheetExporter.CellImage
+CloudyWing.SpreadsheetExporter.Cell.ImageGenerator.set -> void
+CloudyWing.SpreadsheetExporter.Cell.ImageGenerator.get -> CloudyWing.SpreadsheetExporter.CellGenerator<CloudyWing.SpreadsheetExporter.CellImage?>?
+CloudyWing.SpreadsheetExporter.CellImage.CellImage(byte[]! content) -> void
+CloudyWing.SpreadsheetExporter.CellImage.Width.get -> int?
+CloudyWing.SpreadsheetExporter.RendererCapabilities.SupportsImages.get -> bool
+CloudyWing.SpreadsheetExporter.RendererCapabilities.SupportsImages.init -> void
+CloudyWing.SpreadsheetExporter.Cell.GetImage() -> CloudyWing.SpreadsheetExporter.CellImage?
+CloudyWing.SpreadsheetExporter.CellImage.Height.get -> int?
+CloudyWing.SpreadsheetExporter.CellImage.OffsetX.get -> int
+CloudyWing.SpreadsheetExporter.CellImage.Width.init -> void
+CloudyWing.SpreadsheetExporter.CellImage.Height.init -> void
+CloudyWing.SpreadsheetExporter.CellImage.OffsetX.init -> void
+CloudyWing.SpreadsheetExporter.CellImage.OffsetY.get -> int
+CloudyWing.SpreadsheetExporter.CellImage.OffsetY.init -> void
+CloudyWing.SpreadsheetExporter.CellImage.OriginalHeight.get -> int
+CloudyWing.SpreadsheetExporter.CellImage.RenderedWidth.get -> int
+CloudyWing.SpreadsheetExporter.CellImage.RenderedHeight.get -> int
+CloudyWing.SpreadsheetExporter.CellImage.OriginalWidth.get -> int
+CloudyWing.SpreadsheetExporter.CellImage.Format.get -> CloudyWing.SpreadsheetExporter.CellImageFormat
+CloudyWing.SpreadsheetExporter.CellImage.Content.get -> System.ReadOnlyMemory<byte>

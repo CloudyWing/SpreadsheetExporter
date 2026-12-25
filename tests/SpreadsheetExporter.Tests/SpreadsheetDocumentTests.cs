@@ -415,7 +415,7 @@ internal class SpreadsheetDocumentTests {
         string[] messages = diagnostics.Select(x => x.Message).ToArray();
 
         using (Assert.EnterMultipleScope()) {
-            Assert.That(diagnostics, Has.Count.EqualTo(12));
+            Assert.That(diagnostics, Has.Count.EqualTo(13));
             Assert.That(
                 diagnostics.Select(x => x.Code),
                 Is.All.EqualTo(LayoutDiagnosticCodes.UnsupportedRendererCapability)
@@ -432,6 +432,7 @@ internal class SpreadsheetDocumentTests {
             Assert.That(messages, Has.Some.Contains(nameof(RendererCapabilities.SupportsPageSettings)));
             Assert.That(messages, Has.Some.Contains(nameof(RendererCapabilities.SupportsCellBorderSides)));
             Assert.That(messages, Has.Some.Contains(nameof(RendererCapabilities.SupportsRowOutlines)));
+            Assert.That(messages, Has.Some.Contains(nameof(RendererCapabilities.SupportsImages)));
         }
     }
 
@@ -501,7 +502,8 @@ internal class SpreadsheetDocumentTests {
             SupportsWorksheetProtection = true,
             SupportsPageSettings = true,
             SupportsCellBorderSides = true,
-            SupportsRowOutlines = true
+            SupportsRowOutlines = true,
+            SupportsImages = true
         };
         SpreadsheetDocument sut = CreateDocumentUsingAllCapabilities(new CapabilityRenderer(capabilities));
 
@@ -2732,7 +2734,8 @@ internal class SpreadsheetDocumentTests {
                     FormulaGenerator = (_, _) => "SUM(A1:A2)",
                     DataValidationGenerator = (_, _) => new DataValidation(),
                     HyperlinkGenerator = (_, _) => new WorkbookHyperlink("Second"),
-                    CellStyleGenerator = (_, _) => new CellStyle { BottomBorderStyle = BorderLineStyle.Thin }
+                    CellStyleGenerator = (_, _) => new CellStyle { BottomBorderStyle = BorderLineStyle.Thin },
+                    ImageGenerator = (_, _) => new CellImage(TestImages.Png)
                 }
             ],
             1,

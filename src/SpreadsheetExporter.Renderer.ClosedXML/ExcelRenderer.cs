@@ -5,6 +5,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using ClosedXML.Excel;
+using ClosedXML.Excel.Drawings;
 using OpenXmlPackaging = DocumentFormat.OpenXml.Packaging;
 using OpenXmlSpreadsheet = DocumentFormat.OpenXml.Spreadsheet;
 
@@ -29,7 +30,8 @@ public class ExcelRenderer : ISpreadsheetRendererWithCapabilities, ISpreadsheetS
         SupportsWorksheetProtection = true,
         SupportsPageSettings = true,
         SupportsCellBorderSides = true,
-        SupportsRowOutlines = true
+        SupportsRowOutlines = true,
+        SupportsImages = true
     };
     private readonly ExcelRendererOptions options;
 
@@ -277,6 +279,11 @@ public class ExcelRenderer : ISpreadsheetRendererWithCapabilities, ISpreadsheetS
                 ApplyHyperlink(worksheet, xlCell, hyperlink);
             }
 
+            // 圖片以左上角儲存格為錨點，合併範圍也相同
+            if (cell.GetImage() is CellImage image) {
+                AddImage(worksheet, xlCell, image);
+            }
+
             // 單一儲存格直接操作 cell，避免每格都建立並追蹤一個 IXLRange
             if (cell.Size.Width == 1 && cell.Size.Height == 1) {
                 CellStyle cellStyle = cell.GetCellStyle();
@@ -334,6 +341,46 @@ public class ExcelRenderer : ISpreadsheetRendererWithCapabilities, ISpreadsheetS
         // 只還原這兩項，整體重設樣式會丟失 ClosedXML 依值型別自動設定的數字格式。
         xlCell.Style.Font.SetFontColor(worksheet.Style.Font.FontColor);
         xlCell.Style.Font.SetUnderline(worksheet.Style.Font.Underline);
+    }
+
+    private static void AddImage(IXLWorksheet worksheet, IXLCell xlCell, CellImage image) {
+        using MemoryStream stream = CreatePictureStream(image);
+        // 缺少位置或大小時，Excel 會把圖片壓縮在第一個儲存格內
+        worksheet.AddPicture(stream)
+            .MoveTo(xlCell, image.OffsetX, image.OffsetY)
+            .WithSize(image.RenderedWidth, image.RenderedHeight)
+            .WithPlacement(XLPicturePlacement.Move);
+    }
+
+    private static MemoryStream CreatePictureStream(CellImage image) {
+        ReadOnlySpan<byte> content = image.Content.Span;
+        if (image.Format != CellImageFormat.Jpeg || StartsWithKnownJpegSegment(content)) {
+            return new MemoryStream(content.ToArray(), writable: false);
+        }
+
+        // ClosedXML 無法辨識部分合法的 JPEG，第一段不是 JFIF 或 Exif 時，在 SOI 之後補上沒有任何標籤的 Exif 段。
+        // 不補 JFIF 段，因為 JFIF 宣告像素為 YCbCr，以 RGB 儲存的 JPEG 會因此顯示成錯誤的顏色
+        ReadOnlySpan<byte> exifSegment = [
+            0xFF, 0xE1, 0x00, 0x16, 0x45, 0x78, 0x69, 0x66, 0x00, 0x00, 0x49, 0x49,
+            0x2A, 0x00, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
+        ];
+        MemoryStream stream = new(content.Length + exifSegment.Length);
+        stream.Write(content[..2]);
+        stream.Write(exifSegment);
+        stream.Write(content[2..]);
+        stream.Position = 0;
+        return stream;
+    }
+
+    private static bool StartsWithKnownJpegSegment(ReadOnlySpan<byte> content) {
+        // 前 6 位元組為 SOI、APPn 標記與段落長度，之後是識別字串
+        if (content.Length < 11 || content[2] != 0xFF) {
+            return false;
+        }
+
+        ReadOnlySpan<byte> identifier = content[6..];
+        return (content[3] == 0xE0 && identifier.StartsWith("JFIF\0"u8))
+            || (content[3] == 0xE1 && identifier.StartsWith("Exif\0\0"u8));
     }
 
     private static void SetCellStyle(IXLStyle xlStyle, CellStyle style) {

@@ -63,4 +63,9 @@ public sealed record RendererCapabilities {
     /// Gets a value indicating whether the renderer supports row outline grouping.
     /// </summary>
     public bool SupportsRowOutlines { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether the renderer supports cell images.
+    /// </summary>
+    public bool SupportsImages { get; init; }
 }

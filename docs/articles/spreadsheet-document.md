@@ -741,6 +741,7 @@ template 使用 `StyleName`、`HeaderStyleName` 或 `FieldStyleName` 引用時�
 - 自訂 template 型別，除非先自行註冊對應的 JSON parser。
 - 指定自動篩選範圍（`SheetDefinition.AutoFilterRange`）。`IsAutoFilterEnabled` 為 `true` 時，範圍依 [SheetDefinition](sheet-definition.md) 的自動篩選判定順序決定。
 - `RecordSet` 欄位的 `Width`。欄寬請改用工作表層級的 `ColumnWidths`。
+- 儲存格圖片（`Cell.ImageGenerator`）。
 - 列分組（`RecordOutlineLevelSelector`）與分組摘要列位置。
 - 錨點名稱與 `AnchorHyperlink`。
 
@@ -896,6 +897,7 @@ if (renderer is ISpreadsheetRendererWithCapabilities capableRenderer) {
 | --- | --- |
 | `SupportsCellBorderSides` | 任一儲存格設定了單邊框線或 `BorderColor` |
 | `SupportsRowOutlines` | 任一列設定了大於 0 的分組層級 |
+| `SupportsImages` | 任一儲存格設定了 `ImageGenerator` |
 
 ```csharp
 IReadOnlyList<LayoutDiagnostic> diagnostics = document.GetRendererCapabilityDiagnostics();
