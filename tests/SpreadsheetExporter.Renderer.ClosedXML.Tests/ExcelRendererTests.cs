@@ -41,6 +41,7 @@ internal sealed class ExcelRendererTests {
             Assert.That(capabilities.SupportsWorksheetProtection, Is.True);
             Assert.That(capabilities.SupportsPageSettings, Is.True);
             Assert.That(capabilities.SupportsCellBorderSides, Is.True);
+            Assert.That(capabilities.SupportsRowOutlines, Is.True);
         }
     }
 

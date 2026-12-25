@@ -32,6 +32,8 @@ public class SheetLayout {
         TemplateLayout templateLayout = TemplateLayout.Combine(templateLayouts);
         Cells = templateLayout.Cells;
         RowHeights = templateLayout.RowHeights.AsReadOnly();
+        RowOutlineLevels = templateLayout.RowOutlineLevels;
+        OutlineSummaryPosition = sheet.OutlineSummaryPosition;
         ColumnWidths = GetColumnWidths(sheet);
         Password = sheet.Password;
         PageSettings = sheet.PageSettings;
@@ -113,6 +115,16 @@ public class SheetLayout {
     /// <see langword="null"/> also when the sheet has no such template, or the template has no header rows.
     /// </value>
     public RowRange? RepeatHeaderRows { get; }
+
+    /// <summary>
+    /// Gets the outline level of rows keyed by zero-based row index. Empty when no row is grouped.
+    /// </summary>
+    public IReadOnlyDictionary<int, int> RowOutlineLevels { get; }
+
+    /// <summary>
+    /// Gets where the summary row of a row group is located.
+    /// </summary>
+    public OutlineSummaryPosition OutlineSummaryPosition { get; }
 
     /// <summary>
     /// Gets the zero-based rows at which a new printed page starts.

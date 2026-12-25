@@ -417,4 +417,23 @@ internal class SheetLayoutTests {
 
         public byte[] Render(IEnumerable<SheetLayout> layouts) => [];
     }
+
+    [Test]
+    public void Constructor_WithOutlineAfterAnotherTemplate_ShouldShiftRowsAndKeepSummaryPosition() {
+        SheetDefinition sheet = new SpreadsheetDocument(new NullRenderer()).CreateSheet();
+        sheet.SetOutlineSummaryPosition(OutlineSummaryPosition.Above);
+        sheet.AddTemplate(new GridTemplate().CreateRow().CreateCell("title"));
+        RecordSetTemplate<Tuple<int>> records = new([Tuple.Create(0), Tuple.Create(1)]) {
+            RecordOutlineLevelSelector = x => x.Item1
+        };
+        records.Columns.Add("Value", x => x.Item1);
+        sheet.AddTemplate(records);
+
+        SheetLayout layout = new(sheet);
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(layout.RowOutlineLevels, Is.EquivalentTo(new Dictionary<int, int> { [3] = 1 }));
+            Assert.That(layout.OutlineSummaryPosition, Is.EqualTo(OutlineSummaryPosition.Above));
+        }
+    }
 }

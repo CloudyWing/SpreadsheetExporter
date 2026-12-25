@@ -32,6 +32,8 @@ SheetDefinition sheet = document.CreateSheet("報表");
 sheet.Password = "your-password";
 ```
 
+工作表受保護後，使用者無法展開或收合列分組。
+
 ## 欄位設定
 
 使用 `SetColumnWidth` 設定欄寬（索引從 0 開始）。方法支援 Fluent 鏈式呼叫：
@@ -135,6 +137,16 @@ sheet.SetAutoFilterRange(new CellRange(Column: 1, Row: 2, ColumnSpan: 2, RowSpan
 `SetAutoFilterRange` 會同時啟用自動篩選。指定的範圍無效時，`GetLayoutDiagnostics()` 會回報 `InvalidCellRange`。範圍判定只看工作表直接加入的 templates，`MergedTemplate` 內的表格需以 `SetAutoFilterRange` 指定。
 
 自訂 renderer 透過 `SheetLayout.AutoFilterRange` 取得上述判定結果。值為 `null` 時，表示應使用工作表已使用的範圍。指定的範圍無效，或推算的範圍超出工作表上限 1,048,576 列或 16,384 欄時，會原樣傳入，renderer 套用前應檢查 `CellRange.IsValid`；`ExcelRenderer` 會略過自動篩選，不改用已使用的範圍。`IsAutoFilterEnabled` 為 `false` 時不需套用自動篩選。
+
+## 分組摘要列位置
+
+列分組（見 [列分組](templates.md#列分組)）的摘要列預設位於明細下方。摘要列寫在明細上方時，例如 WBS 的父項目在子項目之前，改設為 `Above`：
+
+```csharp
+sheet.SetOutlineSummaryPosition(OutlineSummaryPosition.Above);
+```
+
+此設定套用至整張工作表，同一張工作表的多個表格共用同一個位置。
 
 ## 使用 Templates
 

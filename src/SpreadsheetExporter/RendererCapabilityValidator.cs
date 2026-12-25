@@ -87,6 +87,19 @@ internal static class RendererCapabilityValidator {
             );
         }
 
+        if (layout.RowOutlineLevels.Values.Any(x => x > 0)) {
+            AddUnsupportedDiagnostic(
+                diagnostics,
+                reportedCapabilities,
+                capabilities.SupportsRowOutlines,
+                nameof(RendererCapabilities.SupportsRowOutlines),
+                "Renderer capability 'SupportsRowOutlines' is disabled, "
+                + $"but sheet '{layout.SheetName}' uses row outlines.",
+                null,
+                sheetSource
+            );
+        }
+
         if (layout.IsAutoFilterEnabled) {
             AddUnsupportedDiagnostic(
                 diagnostics,

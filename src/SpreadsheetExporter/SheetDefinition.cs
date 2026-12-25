@@ -72,6 +72,14 @@ public class SheetDefinition {
     public Point? FreezePanes { get; set; }
 
     /// <summary>
+    /// Gets or sets where the summary row of a row group is located. The setting applies to the whole sheet.
+    /// </summary>
+    /// <value>
+    /// The summary row position. Default is <see cref="OutlineSummaryPosition.Below"/>.
+    /// </value>
+    public OutlineSummaryPosition OutlineSummaryPosition { get; set; }
+
+    /// <summary>
     /// Gets or sets a value indicating whether auto filter is enabled for the data range.
     /// </summary>
     /// <value><see langword="true"/> to enable auto filter; otherwise, <see langword="false"/>. Default is <see langword="false"/>.</value>
@@ -159,6 +167,16 @@ public class SheetDefinition {
     /// <returns>The current <see cref="SheetDefinition"/> instance.</returns>
     public SheetDefinition SetFreezePanes(int column, int row) {
         FreezePanes = new Point(column, row);
+        return this;
+    }
+
+    /// <summary>
+    /// Sets where the summary row of a row group is located.
+    /// </summary>
+    /// <param name="position">The summary row position.</param>
+    /// <returns>The current <see cref="SheetDefinition"/> instance.</returns>
+    public SheetDefinition SetOutlineSummaryPosition(OutlineSummaryPosition position) {
+        OutlineSummaryPosition = position;
         return this;
     }
 

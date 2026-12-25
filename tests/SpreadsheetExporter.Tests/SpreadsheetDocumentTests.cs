@@ -415,7 +415,7 @@ internal class SpreadsheetDocumentTests {
         string[] messages = diagnostics.Select(x => x.Message).ToArray();
 
         using (Assert.EnterMultipleScope()) {
-            Assert.That(diagnostics, Has.Count.EqualTo(11));
+            Assert.That(diagnostics, Has.Count.EqualTo(12));
             Assert.That(
                 diagnostics.Select(x => x.Code),
                 Is.All.EqualTo(LayoutDiagnosticCodes.UnsupportedRendererCapability)
@@ -431,6 +431,7 @@ internal class SpreadsheetDocumentTests {
             Assert.That(messages, Has.Some.Contains(nameof(RendererCapabilities.SupportsWorksheetProtection)));
             Assert.That(messages, Has.Some.Contains(nameof(RendererCapabilities.SupportsPageSettings)));
             Assert.That(messages, Has.Some.Contains(nameof(RendererCapabilities.SupportsCellBorderSides)));
+            Assert.That(messages, Has.Some.Contains(nameof(RendererCapabilities.SupportsRowOutlines)));
         }
     }
 
@@ -499,7 +500,8 @@ internal class SpreadsheetDocumentTests {
             SupportsMultipleSheets = true,
             SupportsWorksheetProtection = true,
             SupportsPageSettings = true,
-            SupportsCellBorderSides = true
+            SupportsCellBorderSides = true,
+            SupportsRowOutlines = true
         };
         SpreadsheetDocument sut = CreateDocumentUsingAllCapabilities(new CapabilityRenderer(capabilities));
 
@@ -2674,7 +2676,10 @@ internal class SpreadsheetDocumentTests {
 
         public IReadOnlyList<SheetLayout> RenderedLayouts { get; private set; } = [];
 
+        public int RenderCount { get; private set; }
+
         public byte[] Render(IEnumerable<SheetLayout> layouts) {
+            RenderCount++;
             RenderedLayouts = layouts.ToList();
             return ExportedBytes;
         }
@@ -2730,9 +2735,51 @@ internal class SpreadsheetDocumentTests {
             ],
             1,
             new Dictionary<int, double?>()
-        )));
+        ) {
+            RowOutlineLevels = new Dictionary<int, int> { [0] = 1 }
+        }));
         document.CreateSheet("Second");
 
         return document;
+    }
+
+    [TestCase(-1)]
+    [TestCase(8)]
+    public void Export_RecordSetOutlineLevelOutOfRange_ShouldThrowWithoutRendering(int level) {
+        FakeRenderer renderer = new();
+        SpreadsheetDocument sut = new(renderer);
+        RecordSetTemplate<Tuple<int>> records = new([Tuple.Create(1)]) { RecordOutlineLevelSelector = _ => level };
+        records.Columns.Add("Value", x => x.Item1);
+        sut.CreateSheet().AddTemplate(records);
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(() => sut.Export(), Throws.TypeOf<ArgumentOutOfRangeException>());
+            Assert.That(renderer.RenderCount, Is.Zero);
+        }
+    }
+
+    [TestCase(-1)]
+    [TestCase(8)]
+    public void Export_CustomTemplateOutlineLevelOutOfRange_ShouldThrowWithoutRendering(int level) {
+        FakeRenderer renderer = new();
+        SpreadsheetDocument sut = new(renderer);
+        sut.CreateSheet().AddTemplate(new InvalidOutlineTemplate(level));
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(() => sut.Export(), Throws.TypeOf<ArgumentOutOfRangeException>());
+            Assert.That(renderer.RenderCount, Is.Zero);
+        }
+    }
+
+    private sealed class InvalidOutlineTemplate(int level) : ISheetTemplate {
+        public int ColumnSpan => 1;
+
+        public int RowSpan => 1;
+
+        public TemplateLayout GetLayout() {
+            return new TemplateLayout([], 1, new Dictionary<int, double?>()) {
+                RowOutlineLevels = new Dictionary<int, int> { [0] = level }
+            };
+        }
     }
 }

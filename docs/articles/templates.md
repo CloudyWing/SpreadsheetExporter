@@ -6,7 +6,7 @@ Templates 定義工作表儲存格的結構與內容。SpreadsheetExporter 提�
 
 - [GridTemplate](#gridtemplate) - 手動逐格配置
 - [DataTableTemplate](#datatabletemplate) - 基於 DataTable 的匯出
-- [RecordSetTemplate](#recordsettemplate) - 強型別集合
+- [RecordSetTemplate](#recordsettemplate) - 強型別集合，含多層標題與列分組
 - [MergedTemplate](#mergedtemplate) - 合併多個 templates
 - [自訂 Templates](#自訂-templates) - 建立可重複使用的自訂 template
 
@@ -379,6 +379,21 @@ tableList.Columns.Add<string>(
 ```
 
 連結型別、外觀、目標工作表檢查與 generator 的注意事項，與 GridTemplate 的 [超連結](#超連結) 相同。繼承 `RecordSetColumnBase<T>` 自訂的欄位類別目前不支援超連結。
+
+### 列分組
+
+`RecordOutlineLevelSelector` 依每筆記錄決定該資料列的分組層級，使用者可在 Excel 中展開與收合，例如 WBS 或小計明細：
+
+```csharp
+RecordSetTemplate<WorkItem> template = new RecordSetTemplate<WorkItem>(items) {
+    RecordOutlineLevelSelector = item => item.Depth
+};
+template.Columns.Add("工作項目", item => item.Name);
+```
+
+層級為 `0` 至 `7`，`0` 表示不分組，超出範圍時拋出 `ArgumentOutOfRangeException`。標題列不分組。匯出的檔案中，所有分組都是展開狀態。
+
+摘要列在明細上方或下方由工作表決定，見 [分組摘要列位置](sheet-definition.md#分組摘要列位置)。自訂 template 透過 `TemplateLayout.RowOutlineLevels` 指定分組層級。
 
 ## MergedTemplate
 

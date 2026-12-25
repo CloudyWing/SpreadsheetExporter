@@ -13,4 +13,9 @@ internal static class ExcelWorksheetLimits {
     /// The maximum number of rows in an Excel worksheet.
     /// </summary>
     internal const int MaxRowCount = 1048576;
+
+    /// <summary>
+    /// The maximum row outline level. Excel cannot open a file that contains a higher level.
+    /// </summary>
+    internal const int MaxOutlineLevel = 7;
 }

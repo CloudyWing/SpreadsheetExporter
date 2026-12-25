@@ -58,4 +58,9 @@ public sealed record RendererCapabilities {
     /// Gets a value indicating whether the renderer supports per-side borders and border colors.
     /// </summary>
     public bool SupportsCellBorderSides { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether the renderer supports row outline grouping.
+    /// </summary>
+    public bool SupportsRowOutlines { get; init; }
 }

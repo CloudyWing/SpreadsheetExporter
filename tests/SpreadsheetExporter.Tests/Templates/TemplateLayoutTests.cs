@@ -87,5 +87,34 @@ namespace CloudyWing.SpreadsheetExporter.Tests.Templates {
                 Assert.That(calls, Is.EqualTo(new[] { (1, 2) }));
             });
         }
+
+        [Test]
+        public void RowOutlineLevels_Default_ShouldBeEmpty() {
+            TemplateLayout layout = new([], 1, new Dictionary<int, double?>());
+
+            Assert.That(layout.RowOutlineLevels, Is.Empty);
+        }
+
+        [Test]
+        public void RowOutlineLevels_Init_ShouldCopyTheSource() {
+            Dictionary<int, int> levels = new() { [0] = 1 };
+            TemplateLayout layout = new([], 1, new Dictionary<int, double?>()) { RowOutlineLevels = levels };
+
+            levels[0] = 5;
+
+            Assert.That(layout.RowOutlineLevels[0], Is.EqualTo(1));
+        }
+
+        [TestCase(0, -1)]
+        [TestCase(0, 8)]
+        [TestCase(-1, 1)]
+        public void RowOutlineLevels_OutOfRange_ShouldThrowArgumentOutOfRangeException(int row, int level) {
+            Assert.That(
+                () => new TemplateLayout([], 1, new Dictionary<int, double?>()) {
+                    RowOutlineLevels = new Dictionary<int, int> { [row] = level }
+                },
+                Throws.TypeOf<ArgumentOutOfRangeException>()
+            );
+        }
     }
 }

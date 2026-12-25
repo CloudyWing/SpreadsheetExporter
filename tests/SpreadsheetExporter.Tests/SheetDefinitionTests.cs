@@ -195,4 +195,18 @@ internal class SheetDefinitionTests {
 
         public byte[] Render(IEnumerable<SheetLayout> contexts) => [];
     }
+
+    [Test]
+    public void SetOutlineSummaryPosition_ShouldSetPositionAndReturnSameSheet() {
+        SheetDefinition sheet = new SpreadsheetDocument(new NullRenderer()).CreateSheet();
+        OutlineSummaryPosition initial = sheet.OutlineSummaryPosition;
+
+        SheetDefinition result = sheet.SetOutlineSummaryPosition(OutlineSummaryPosition.Above);
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(initial, Is.EqualTo(OutlineSummaryPosition.Below));
+            Assert.That(sheet.OutlineSummaryPosition, Is.EqualTo(OutlineSummaryPosition.Above));
+            Assert.That(result, Is.SameAs(sheet));
+        }
+    }
 }

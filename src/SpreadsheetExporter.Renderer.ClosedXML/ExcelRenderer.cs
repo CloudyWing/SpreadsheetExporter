@@ -28,7 +28,8 @@ public class ExcelRenderer : ISpreadsheetRendererWithCapabilities, ISpreadsheetS
         SupportsMultipleSheets = true,
         SupportsWorksheetProtection = true,
         SupportsPageSettings = true,
-        SupportsCellBorderSides = true
+        SupportsCellBorderSides = true,
+        SupportsRowOutlines = true
     };
     private readonly ExcelRendererOptions options;
 
@@ -158,12 +159,29 @@ public class ExcelRenderer : ISpreadsheetRendererWithCapabilities, ISpreadsheetS
         SetSheetCells(worksheet, context.Cells);
         SetColumnWidths(worksheet, context.ColumnWidths);
         SetRowHeights(worksheet, context.RowHeights);
+        SetRowOutlines(worksheet, context);
         SetPageSettings(worksheet, context.PageSettings);
         SetRepeatHeaderRows(worksheet, context);
         SetPageBreaks(worksheet, context);
         SetFreezePanes(worksheet, context.FreezePanes);
         SetAutoFilter(worksheet, context);
         SetProtection(worksheet, context);
+    }
+
+    private static void SetRowOutlines(IXLWorksheet worksheet, SheetLayout layout) {
+        if (!layout.RowOutlineLevels.Values.Any(x => x > 0)) {
+            return;
+        }
+
+        foreach (KeyValuePair<int, int> pair in layout.RowOutlineLevels) {
+            if (pair.Value > 0) {
+                worksheet.Row(pair.Key + 1).OutlineLevel = pair.Value;
+            }
+        }
+
+        worksheet.Outline.SummaryVLocation = layout.OutlineSummaryPosition == OutlineSummaryPosition.Above
+            ? XLOutlineSummaryVLocation.Top
+            : XLOutlineSummaryVLocation.Bottom;
     }
 
     private static CellFont? GetDefaultFont(SheetLayout[] contexts) {

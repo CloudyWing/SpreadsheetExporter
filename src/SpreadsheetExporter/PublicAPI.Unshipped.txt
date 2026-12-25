@@ -61,3 +61,17 @@ CloudyWing.SpreadsheetExporter.CellStyle.RightBorderStyle.get -> CloudyWing.Spre
 CloudyWing.SpreadsheetExporter.CellStyle.BorderColor.get -> System.Drawing.Color
 CloudyWing.SpreadsheetExporter.CellStyle.BorderColor.init -> void
 CloudyWing.SpreadsheetExporter.CellStyle.RightBorderStyle.init -> void
+CloudyWing.SpreadsheetExporter.OutlineSummaryPosition.Below = 0 -> CloudyWing.SpreadsheetExporter.OutlineSummaryPosition
+CloudyWing.SpreadsheetExporter.OutlineSummaryPosition.Above = 1 -> CloudyWing.SpreadsheetExporter.OutlineSummaryPosition
+CloudyWing.SpreadsheetExporter.OutlineSummaryPosition
+CloudyWing.SpreadsheetExporter.RendererCapabilities.SupportsRowOutlines.get -> bool
+CloudyWing.SpreadsheetExporter.RendererCapabilities.SupportsRowOutlines.init -> void
+CloudyWing.SpreadsheetExporter.Templates.TemplateLayout.RowOutlineLevels.get -> System.Collections.Generic.IReadOnlyDictionary<int, int>!
+CloudyWing.SpreadsheetExporter.SheetDefinition.OutlineSummaryPosition.get -> CloudyWing.SpreadsheetExporter.OutlineSummaryPosition
+CloudyWing.SpreadsheetExporter.SheetDefinition.OutlineSummaryPosition.set -> void
+CloudyWing.SpreadsheetExporter.Templates.TemplateLayout.RowOutlineLevels.init -> void
+CloudyWing.SpreadsheetExporter.SheetLayout.OutlineSummaryPosition.get -> CloudyWing.SpreadsheetExporter.OutlineSummaryPosition
+CloudyWing.SpreadsheetExporter.SheetLayout.RowOutlineLevels.get -> System.Collections.Generic.IReadOnlyDictionary<int, int>!
+CloudyWing.SpreadsheetExporter.SheetDefinition.SetOutlineSummaryPosition(CloudyWing.SpreadsheetExporter.OutlineSummaryPosition position) -> CloudyWing.SpreadsheetExporter.SheetDefinition!
+CloudyWing.SpreadsheetExporter.Templates.RecordSet.RecordSetTemplate<T>.RecordOutlineLevelSelector.get -> System.Func<T, int>?
+CloudyWing.SpreadsheetExporter.Templates.RecordSet.RecordSetTemplate<T>.RecordOutlineLevelSelector.set -> void
