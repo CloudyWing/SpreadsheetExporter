@@ -49,3 +49,15 @@ CloudyWing.SpreadsheetExporter.SheetLayout.RepeatHeaderRows.get -> CloudyWing.Sp
 CloudyWing.SpreadsheetExporter.SheetDefinition.AddTemplate(CloudyWing.SpreadsheetExporter.Templates.ISheetTemplate! template, bool startsOnNewPage) -> CloudyWing.SpreadsheetExporter.SheetDefinition!
 CloudyWing.SpreadsheetExporter.SheetLayout.PageBreakRows.get -> System.Collections.Generic.IReadOnlyList<int>!
 const CloudyWing.SpreadsheetExporter.LayoutDiagnosticCodes.TooManyPageBreaks = "SE-LAYOUT-008" -> string!
+CloudyWing.SpreadsheetExporter.RendererCapabilities.SupportsCellBorderSides.init -> void
+CloudyWing.SpreadsheetExporter.RendererCapabilities.SupportsCellBorderSides.get -> bool
+CloudyWing.SpreadsheetExporter.CellStyle.TopBorderStyle.init -> void
+CloudyWing.SpreadsheetExporter.CellStyle.TopBorderStyle.get -> CloudyWing.SpreadsheetExporter.BorderLineStyle?
+CloudyWing.SpreadsheetExporter.CellStyle.BottomBorderStyle.init -> void
+CloudyWing.SpreadsheetExporter.CellStyle.LeftBorderStyle.get -> CloudyWing.SpreadsheetExporter.BorderLineStyle?
+CloudyWing.SpreadsheetExporter.CellStyle.BottomBorderStyle.get -> CloudyWing.SpreadsheetExporter.BorderLineStyle?
+CloudyWing.SpreadsheetExporter.CellStyle.LeftBorderStyle.init -> void
+CloudyWing.SpreadsheetExporter.CellStyle.RightBorderStyle.get -> CloudyWing.SpreadsheetExporter.BorderLineStyle?
+CloudyWing.SpreadsheetExporter.CellStyle.BorderColor.get -> System.Drawing.Color
+CloudyWing.SpreadsheetExporter.CellStyle.BorderColor.init -> void
+CloudyWing.SpreadsheetExporter.CellStyle.RightBorderStyle.init -> void

@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.Linq;
 using System.Text.Json;
 
 namespace CloudyWing.SpreadsheetExporter.Templates.Json;
@@ -94,6 +95,42 @@ internal static class JsonStyleParser {
             );
         }
 
+        if (element.TryGetPropertyIgnoreCase(nameof(CellStyle.TopBorderStyle), out JsonElement topBorderElement)) {
+            patch.HasTopBorderStyle = true;
+            patch.TopBorderStyle = ParseBorderSide(
+                topBorderElement, context.Property(nameof(CellStyle.TopBorderStyle))
+            );
+        }
+
+        if (element.TryGetPropertyIgnoreCase(
+            nameof(CellStyle.BottomBorderStyle), out JsonElement bottomBorderElement
+        )) {
+            patch.HasBottomBorderStyle = true;
+            patch.BottomBorderStyle = ParseBorderSide(
+                bottomBorderElement, context.Property(nameof(CellStyle.BottomBorderStyle))
+            );
+        }
+
+        if (element.TryGetPropertyIgnoreCase(nameof(CellStyle.LeftBorderStyle), out JsonElement leftBorderElement)) {
+            patch.HasLeftBorderStyle = true;
+            patch.LeftBorderStyle = ParseBorderSide(
+                leftBorderElement, context.Property(nameof(CellStyle.LeftBorderStyle))
+            );
+        }
+
+        if (element.TryGetPropertyIgnoreCase(nameof(CellStyle.RightBorderStyle), out JsonElement rightBorderElement)) {
+            patch.HasRightBorderStyle = true;
+            patch.RightBorderStyle = ParseBorderSide(
+                rightBorderElement, context.Property(nameof(CellStyle.RightBorderStyle))
+            );
+        }
+
+        if (element.TryGetPropertyIgnoreCase(nameof(CellStyle.BorderColor), out JsonElement borderColorElement)) {
+            patch.BorderColor = ParseStrictColor(
+                borderColorElement, context.Property(nameof(CellStyle.BorderColor))
+            );
+        }
+
         if (element.TryGetPropertyIgnoreCase(nameof(CellStyle.WrapText), out JsonElement wrapTextElement)) {
             patch.WrapText = wrapTextElement.GetBooleanValue(context.Property(nameof(CellStyle.WrapText)));
         }
@@ -168,6 +205,83 @@ internal static class JsonStyleParser {
         }
 
         throw JsonParseExceptionFactory.InvalidType(context, $"a valid {typeof(TEnum).Name} value");
+    }
+
+    /// <summary>
+    /// Throws a JSON diagnostic when <paramref name="element"/> is a string that contains an unpaired surrogate,
+    /// which <see cref="JsonElement.GetString"/> rejects with an <see cref="InvalidOperationException"/>.
+    /// Elements of other kinds are ignored.
+    /// </summary>
+    internal static void EnsureWellFormedString(JsonElement element, JsonParseContext context) {
+        if (element.ValueKind != JsonValueKind.String) {
+            return;
+        }
+
+        try {
+            element.GetString();
+        } catch (InvalidOperationException) {
+            throw JsonParseExceptionFactory.InvalidValue(context, "contains an unpaired surrogate code point.");
+        }
+    }
+
+    private static BorderLineStyle? ParseBorderSide(JsonElement element, JsonParseContext context) {
+        return element.ValueKind == JsonValueKind.Null
+            ? null
+            : ParseDefinedEnum<BorderLineStyle>(element, context);
+    }
+
+    private static TEnum ParseDefinedEnum<TEnum>(JsonElement element, JsonParseContext context)
+        where TEnum : struct, Enum {
+        TEnum value;
+        if (element.ValueKind == JsonValueKind.String) {
+            EnsureWellFormedString(element, context);
+            string raw = element.GetString()!;
+            // Enum.TryParse 會以位元 OR 合併逗號分隔的名稱，結果可能剛好是另一個有定義的值
+            if (raw.Contains(',') || !Enum.TryParse(raw, true, out value)) {
+                throw CreateInvalidEnumException<TEnum>(context, raw);
+            }
+        } else if (element.ValueKind == JsonValueKind.Number && element.TryGetInt32(out int numericValue)) {
+            value = (TEnum)Enum.ToObject(typeof(TEnum), numericValue);
+        } else {
+            throw JsonParseExceptionFactory.InvalidType(context, $"a valid {typeof(TEnum).Name} value");
+        }
+
+        return Enum.IsDefined(value)
+            ? value
+            : throw CreateInvalidEnumException<TEnum>(context, element.ToString());
+    }
+
+    private static FormatException CreateInvalidEnumException<TEnum>(JsonParseContext context, string? raw)
+        where TEnum : struct, Enum {
+        return JsonParseExceptionFactory.InvalidValue(
+            context, $"contains invalid {typeof(TEnum).Name} value '{raw}'."
+        );
+    }
+
+    private static Color ParseStrictColor(JsonElement element, JsonParseContext context) {
+        if (element.ValueKind == JsonValueKind.Object) {
+            foreach (JsonProperty property in element.EnumerateObject()) {
+                EnsureWellFormedString(property.Value, context.Property(property.Name));
+            }
+        }
+
+        if (element.ValueKind != JsonValueKind.String) {
+            return ParseColor(element, context);
+        }
+
+        EnsureWellFormedString(element, context);
+        string? raw = element.GetString();
+        if (string.IsNullOrWhiteSpace(raw)) {
+            return ParseColor(element, context);
+        }
+
+        bool isValid = raw.StartsWith('#')
+            ? raw.Length is 4 or 7 or 9 && raw.Skip(1).All(Uri.IsHexDigit)
+            : Color.FromName(raw).IsKnownColor;
+
+        return isValid
+            ? ParseColor(element, context)
+            : throw JsonParseExceptionFactory.InvalidValue(context, $"contains invalid color value '{raw}'.");
     }
 
     private static FontStyles ParseFontStyles(JsonElement element, JsonParseContext context) {
@@ -270,6 +384,24 @@ internal static class JsonStyleParser {
 
         public BorderLineStyle? BorderStyle { get; set; }
 
+        public bool HasTopBorderStyle { get; set; }
+
+        public BorderLineStyle? TopBorderStyle { get; set; }
+
+        public bool HasBottomBorderStyle { get; set; }
+
+        public BorderLineStyle? BottomBorderStyle { get; set; }
+
+        public bool HasLeftBorderStyle { get; set; }
+
+        public BorderLineStyle? LeftBorderStyle { get; set; }
+
+        public bool HasRightBorderStyle { get; set; }
+
+        public BorderLineStyle? RightBorderStyle { get; set; }
+
+        public Color? BorderColor { get; set; }
+
         public bool? WrapText { get; set; }
 
         public Color? BackgroundColor { get; set; }
@@ -301,6 +433,26 @@ internal static class JsonStyleParser {
 
             if (BorderStyle.HasValue) {
                 style = style with { BorderStyle = BorderStyle.Value };
+            }
+
+            if (HasTopBorderStyle) {
+                style = style with { TopBorderStyle = TopBorderStyle };
+            }
+
+            if (HasBottomBorderStyle) {
+                style = style with { BottomBorderStyle = BottomBorderStyle };
+            }
+
+            if (HasLeftBorderStyle) {
+                style = style with { LeftBorderStyle = LeftBorderStyle };
+            }
+
+            if (HasRightBorderStyle) {
+                style = style with { RightBorderStyle = RightBorderStyle };
+            }
+
+            if (BorderColor.HasValue) {
+                style = style with { BorderColor = BorderColor.Value };
             }
 
             if (WrapText.HasValue) {

@@ -31,6 +31,51 @@ public record struct CellStyle(
     public BorderLineStyle BorderStyle { get; init; }
 
     /// <summary>
+    /// Gets the line style of the top border.
+    /// </summary>
+    /// <value>
+    /// <see langword="null"/> to follow <see cref="BorderStyle"/> and <see cref="HasBorder"/>,
+    /// or <see cref="BorderLineStyle.None"/> to draw no line on this side. Default is <see langword="null"/>.
+    /// </value>
+    public BorderLineStyle? TopBorderStyle { get; init; }
+
+    /// <summary>
+    /// Gets the line style of the bottom border.
+    /// </summary>
+    /// <value>
+    /// <see langword="null"/> to follow <see cref="BorderStyle"/> and <see cref="HasBorder"/>,
+    /// or <see cref="BorderLineStyle.None"/> to draw no line on this side. Default is <see langword="null"/>.
+    /// </value>
+    public BorderLineStyle? BottomBorderStyle { get; init; }
+
+    /// <summary>
+    /// Gets the line style of the left border.
+    /// </summary>
+    /// <value>
+    /// <see langword="null"/> to follow <see cref="BorderStyle"/> and <see cref="HasBorder"/>,
+    /// or <see cref="BorderLineStyle.None"/> to draw no line on this side. Default is <see langword="null"/>.
+    /// </value>
+    public BorderLineStyle? LeftBorderStyle { get; init; }
+
+    /// <summary>
+    /// Gets the line style of the right border.
+    /// </summary>
+    /// <value>
+    /// <see langword="null"/> to follow <see cref="BorderStyle"/> and <see cref="HasBorder"/>,
+    /// or <see cref="BorderLineStyle.None"/> to draw no line on this side. Default is <see langword="null"/>.
+    /// </value>
+    public BorderLineStyle? RightBorderStyle { get; init; }
+
+    /// <summary>
+    /// Gets the color of the border lines that are drawn.
+    /// </summary>
+    /// <value>
+    /// The border color, or <see cref="Color.Empty"/> to leave the color unspecified. Setting only the color
+    /// does not draw any line. Default is <see cref="Color.Empty"/>.
+    /// </value>
+    public Color BorderColor { get; init; }
+
+    /// <summary>
     /// Gets an empty <see cref="CellStyle"/> with all default values.
     /// </summary>
     public static CellStyle Empty { get; } = new() {

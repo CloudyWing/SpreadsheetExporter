@@ -27,7 +27,8 @@ public class ExcelRenderer : ISpreadsheetRendererWithCapabilities, ISpreadsheetS
         SupportsAutoFilter = true,
         SupportsMultipleSheets = true,
         SupportsWorksheetProtection = true,
-        SupportsPageSettings = true
+        SupportsPageSettings = true,
+        SupportsCellBorderSides = true
     };
     private readonly ExcelRendererOptions options;
 
@@ -260,7 +261,11 @@ public class ExcelRenderer : ISpreadsheetRendererWithCapabilities, ISpreadsheetS
 
             // 單一儲存格直接操作 cell，避免每格都建立並追蹤一個 IXLRange
             if (cell.Size.Width == 1 && cell.Size.Height == 1) {
-                SetCellStyle(xlCell.Style, cell.GetCellStyle());
+                CellStyle cellStyle = cell.GetCellStyle();
+                SetCellStyle(xlCell.Style, cellStyle);
+                if (HasCustomBorder(cellStyle)) {
+                    SetBorderSides(xlCell.Style, xlCell.Style, xlCell.Style, xlCell.Style, cellStyle);
+                }
 
                 if (cell.GetDataValidation() is DataValidation cellValidation) {
                     SetDataValidation(xlCell.CreateDataValidation(), cellValidation);
@@ -274,7 +279,18 @@ public class ExcelRenderer : ISpreadsheetRendererWithCapabilities, ISpreadsheetS
             IXLRange range = worksheet.Range(firstRow, firstColumn, lastRow, lastColumn);
             range.Merge();
 
-            SetCellStyle(range.Style, cell.GetCellStyle());
+            CellStyle rangeStyle = cell.GetCellStyle();
+            SetCellStyle(range.Style, rangeStyle);
+            if (HasCustomBorder(rangeStyle)) {
+                // 框線設在 range.Style 會讓範圍內每一列與每一欄都畫線，因此只設在最外側的列與欄
+                SetBorderSides(
+                    range.FirstRow().Style,
+                    range.LastRow().Style,
+                    range.FirstColumn().Style,
+                    range.LastColumn().Style,
+                    rangeStyle
+                );
+            }
 
             if (cell.GetDataValidation() is DataValidation rangeValidation) {
                 SetDataValidation(range.CreateDataValidation(), rangeValidation);
@@ -304,10 +320,13 @@ public class ExcelRenderer : ISpreadsheetRendererWithCapabilities, ISpreadsheetS
         xlStyle.Alignment.SetWrapText(style.WrapText);
         xlStyle.Protection.SetLocked(style.IsLocked);
 
-        if (style.BorderStyle != BorderLineStyle.None) {
-            xlStyle.Border.SetOutsideBorder(ToBorderStyle(style.BorderStyle));
-        } else if (style.HasBorder) {
-            xlStyle.Border.SetOutsideBorder(XLBorderStyleValues.Thin);
+        // 有單邊設定或框線顏色時改由 SetBorderSides 逐邊處理
+        if (!HasCustomBorder(style)) {
+            if (style.BorderStyle != BorderLineStyle.None) {
+                xlStyle.Border.SetOutsideBorder(ToBorderStyle(style.BorderStyle));
+            } else if (style.HasBorder) {
+                xlStyle.Border.SetOutsideBorder(XLBorderStyleValues.Thin);
+            }
         }
 
         if (HasColor(style.BackgroundColor)) {
@@ -319,6 +338,54 @@ public class ExcelRenderer : ISpreadsheetRendererWithCapabilities, ISpreadsheetS
         }
 
         SetFont(xlStyle.Font, style.Font);
+    }
+
+    private static bool HasCustomBorder(CellStyle style) {
+        return style.TopBorderStyle.HasValue
+            || style.BottomBorderStyle.HasValue
+            || style.LeftBorderStyle.HasValue
+            || style.RightBorderStyle.HasValue
+            || HasColor(style.BorderColor);
+    }
+
+    private static void SetBorderSides(IXLStyle top, IXLStyle bottom, IXLStyle left, IXLStyle right, CellStyle style) {
+        BorderLineStyle fallback = style.BorderStyle != BorderLineStyle.None
+            ? style.BorderStyle
+            : style.HasBorder ? BorderLineStyle.Thin : BorderLineStyle.None;
+
+        if (ToBorderStyle(style.TopBorderStyle ?? fallback) is var topStyle && topStyle != XLBorderStyleValues.None) {
+            top.Border.TopBorder = topStyle;
+            if (HasColor(style.BorderColor)) {
+                top.Border.TopBorderColor = XLColor.FromColor(style.BorderColor);
+            }
+        }
+
+        if (ToBorderStyle(style.BottomBorderStyle ?? fallback) is var bottomStyle
+            && bottomStyle != XLBorderStyleValues.None
+        ) {
+            bottom.Border.BottomBorder = bottomStyle;
+            if (HasColor(style.BorderColor)) {
+                bottom.Border.BottomBorderColor = XLColor.FromColor(style.BorderColor);
+            }
+        }
+
+        if (ToBorderStyle(style.LeftBorderStyle ?? fallback) is var leftStyle
+            && leftStyle != XLBorderStyleValues.None
+        ) {
+            left.Border.LeftBorder = leftStyle;
+            if (HasColor(style.BorderColor)) {
+                left.Border.LeftBorderColor = XLColor.FromColor(style.BorderColor);
+            }
+        }
+
+        if (ToBorderStyle(style.RightBorderStyle ?? fallback) is var rightStyle
+            && rightStyle != XLBorderStyleValues.None
+        ) {
+            right.Border.RightBorder = rightStyle;
+            if (HasColor(style.BorderColor)) {
+                right.Border.RightBorderColor = XLColor.FromColor(style.BorderColor);
+            }
+        }
     }
 
     private static void SetFont(IXLFont xlFont, CellFont font) {

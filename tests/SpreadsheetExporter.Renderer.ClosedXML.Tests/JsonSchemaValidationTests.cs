@@ -136,6 +136,31 @@ internal sealed class JsonSchemaValidationTests {
         Assert.That(results.IsValid, Is.False);
     }
 
+    [TestCase("""[ { "Styles": { "a": { "TopBorderStyle": "Thin", "BottomBorderStyle": 2 } }, "Templates": [] } ]""")]
+    [TestCase("""[ { "Styles": { "a": { "LeftBorderStyle": null, "RightBorderStyle": "None" } }, "Templates": [] } ]""")]
+    [TestCase("""[ { "Styles": { "a": { "BorderColor": "#1F4E79" } }, "Templates": [] } ]""")]
+    [TestCase("""[ { "Styles": { "a": { "BorderColor": { "R": 1, "G": 2, "B": 3 } } }, "Templates": [] } ]""")]
+    public void SpreadsheetExporterSchema_BorderSideJson_ShouldBeValid(string json) {
+        JsonSchema schema = LoadSchema();
+        using JsonDocument template = JsonDocument.Parse(json);
+
+        EvaluationResults results = schema.Evaluate(template.RootElement, EvaluationOptions);
+
+        Assert.That(results.IsValid, Is.True, CreateFailureMessage(results));
+    }
+
+    [TestCase("""[ { "Styles": { "a": { "TopBorderStyle": true } }, "Templates": [] } ]""")]
+    [TestCase("""[ { "Styles": { "a": { "BorderColor": 5 } }, "Templates": [] } ]""")]
+    [TestCase("""[ { "Styles": { "a": { "BorderColor": { "R": 1 } } }, "Templates": [] } ]""")]
+    public void SpreadsheetExporterSchema_InvalidBorderSideJson_ShouldFail(string json) {
+        JsonSchema schema = LoadSchema();
+        using JsonDocument template = JsonDocument.Parse(json);
+
+        EvaluationResults results = schema.Evaluate(template.RootElement, EvaluationOptions);
+
+        Assert.That(results.IsValid, Is.False);
+    }
+
     [Test]
     public void SpreadsheetExporterSchema_CustomTemplateType_ShouldBeValid() {
         JsonSchema schema = LoadSchema();

@@ -193,6 +193,24 @@ internal static class RendererCapabilityValidator {
                 );
             }
 
+            // 判定框線需要呼叫 CellStyleGenerator，只在尚未回報且 renderer 不支援時呼叫
+            if (!capabilities.SupportsCellBorderSides
+                && !reportedCapabilities.Contains(nameof(RendererCapabilities.SupportsCellBorderSides))
+                && cell.CellStyleGenerator is not null
+                && UsesCellBorderSides(cell.GetCellStyle())
+            ) {
+                AddUnsupportedDiagnostic(
+                    diagnostics,
+                    reportedCapabilities,
+                    false,
+                    nameof(RendererCapabilities.SupportsCellBorderSides),
+                    "Renderer capability 'SupportsCellBorderSides' is disabled, "
+                    + $"but sheet '{layout.SheetName}' uses per-side borders or border colors.",
+                    range,
+                    cellSource
+                );
+            }
+
             if (cell.CellStyleGenerator is not null) {
                 AddUnsupportedDiagnostic(
                     diagnostics,
@@ -227,6 +245,14 @@ internal static class RendererCapabilityValidator {
             range,
             source
         ));
+    }
+
+    private static bool UsesCellBorderSides(CellStyle style) {
+        return style.TopBorderStyle.HasValue
+            || style.BottomBorderStyle.HasValue
+            || style.LeftBorderStyle.HasValue
+            || style.RightBorderStyle.HasValue
+            || !style.BorderColor.IsEmpty;
     }
 
     private static bool UsesPageSettings(SheetLayout layout) {

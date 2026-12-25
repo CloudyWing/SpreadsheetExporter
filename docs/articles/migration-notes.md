@@ -116,6 +116,16 @@ template.Columns
 - `GetLayoutDiagnostics()` 與 `ValidateLayout()` 對超出上限的儲存格範圍與自動篩選範圍回報 `SE-LAYOUT-001`。呼叫這兩個 API，或以 `ExportOptions.ValidateLayout` 啟用驗證匯出的既有程式碼，若範圍超出上限，升級後會收到診斷或 `SpreadsheetLayoutException`。
 - 未啟用驗證時，`ExcelRenderer` 遇到無效的自動篩選範圍會略過自動篩選。先前會直接交給 ClosedXML 建立範圍。
 
+## v3.5 → v3.6
+
+本節整理既有程式碼升級後可能觀察到的行為變更。新增的 API 請參考各主題文件。
+
+### Renderer 能力檢查
+
+`GetRendererCapabilityDiagnostics()`，以及 `ExportOptions.ValidateCapabilities` 啟用的匯出，需要判斷儲存格是否使用單邊框線或 `BorderColor`。renderer 未宣告 `SupportsCellBorderSides` 時，每個儲存格的 `CellStyleGenerator` 最多多呼叫一次，找到第一個使用這些設定的儲存格後不再呼叫。
+
+自訂 renderer 支援本版新增的功能時，須在 `RendererCapabilities` 宣告對應的旗標，否則使用該功能的文件會收到 `SE-RENDERER-001`。旗標清單見 [Renderer 能力宣告](spreadsheet-document.md#renderer-能力宣告)。
+
 ## 相關文件
 
 - [入門指南](getting-started.md)

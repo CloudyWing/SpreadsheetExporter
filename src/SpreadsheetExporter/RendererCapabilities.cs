@@ -53,4 +53,9 @@ public sealed record RendererCapabilities {
     /// Gets a value indicating whether the renderer supports page settings.
     /// </summary>
     public bool SupportsPageSettings { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether the renderer supports per-side borders and border colors.
+    /// </summary>
+    public bool SupportsCellBorderSides { get; init; }
 }

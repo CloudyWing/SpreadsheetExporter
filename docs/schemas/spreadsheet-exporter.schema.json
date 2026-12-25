@@ -676,6 +676,49 @@
         "BorderStyle": {
           "$ref": "#/$defs/enumLike"
         },
+        "TopBorderStyle": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/enumLike"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "BottomBorderStyle": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/enumLike"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "LeftBorderStyle": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/enumLike"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "RightBorderStyle": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/enumLike"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "BorderColor": {
+          "$ref": "#/$defs/color"
+        },
         "WrapText": {
           "$ref": "#/$defs/booleanLike"
         },

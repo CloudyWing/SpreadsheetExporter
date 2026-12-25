@@ -40,6 +40,7 @@ internal sealed class ExcelRendererTests {
             Assert.That(capabilities.SupportsMultipleSheets, Is.True);
             Assert.That(capabilities.SupportsWorksheetProtection, Is.True);
             Assert.That(capabilities.SupportsPageSettings, Is.True);
+            Assert.That(capabilities.SupportsCellBorderSides, Is.True);
         }
     }
 
@@ -728,6 +729,161 @@ internal sealed class ExcelRendererTests {
         string InputTitle,
         string InputMessage
     );
+
+    [TestCase(1, 1)]
+    [TestCase(3, 2)]
+    public void Export_WithBottomBorderOnly_ShouldDrawOnlyTheBottomEdge(int columnSpan, int rowSpan) {
+        CellStyle style = new() { BottomBorderStyle = BorderLineStyle.Medium };
+
+        using XLWorkbook workbook = ExportSingleCell(style, columnSpan, rowSpan);
+        IXLWorksheet worksheet = workbook.Worksheet(1);
+
+        using (Assert.EnterMultipleScope()) {
+            for (int row = 1; row <= rowSpan; row++) {
+                for (int column = 1; column <= columnSpan; column++) {
+                    IXLBorder border = worksheet.Cell(row, column).Style.Border;
+                    XLBorderStyleValues expectedBottom = row == rowSpan
+                        ? XLBorderStyleValues.Medium
+                        : XLBorderStyleValues.None;
+                    Assert.That(border.BottomBorder, Is.EqualTo(expectedBottom), $"bottom {row},{column}");
+                    Assert.That(border.TopBorder, Is.EqualTo(XLBorderStyleValues.None), $"top {row},{column}");
+                    Assert.That(border.LeftBorder, Is.EqualTo(XLBorderStyleValues.None), $"left {row},{column}");
+                    Assert.That(border.RightBorder, Is.EqualTo(XLBorderStyleValues.None), $"right {row},{column}");
+                }
+            }
+        }
+    }
+
+    [TestCase(1, 1)]
+    [TestCase(3, 2)]
+    public void Export_WithHasBorderAndTopNone_ShouldKeepThinOnTheOtherThreeEdges(int columnSpan, int rowSpan) {
+        CellStyle style = new(HasBorder: true) { TopBorderStyle = BorderLineStyle.None };
+
+        using XLWorkbook workbook = ExportSingleCell(style, columnSpan, rowSpan);
+        IXLWorksheet worksheet = workbook.Worksheet(1);
+
+        using (Assert.EnterMultipleScope()) {
+            for (int row = 1; row <= rowSpan; row++) {
+                for (int column = 1; column <= columnSpan; column++) {
+                    IXLBorder border = worksheet.Cell(row, column).Style.Border;
+                    Assert.That(border.TopBorder, Is.EqualTo(XLBorderStyleValues.None), $"top {row},{column}");
+                    Assert.That(
+                        border.BottomBorder,
+                        Is.EqualTo(row == rowSpan ? XLBorderStyleValues.Thin : XLBorderStyleValues.None),
+                        $"bottom {row},{column}"
+                    );
+                    Assert.That(
+                        border.LeftBorder,
+                        Is.EqualTo(column == 1 ? XLBorderStyleValues.Thin : XLBorderStyleValues.None),
+                        $"left {row},{column}"
+                    );
+                    Assert.That(
+                        border.RightBorder,
+                        Is.EqualTo(column == columnSpan ? XLBorderStyleValues.Thin : XLBorderStyleValues.None),
+                        $"right {row},{column}"
+                    );
+                }
+            }
+        }
+    }
+
+    [TestCase(1, 1)]
+    [TestCase(3, 2)]
+    public void Export_WithBorderColor_ShouldColorEveryDrawnEdge(int columnSpan, int rowSpan) {
+        CellStyle style = new(HasBorder: true) {
+            TopBorderStyle = BorderLineStyle.Double,
+            BorderColor = Color.Red
+        };
+
+        using XLWorkbook workbook = ExportSingleCell(style, columnSpan, rowSpan);
+        IXLWorksheet worksheet = workbook.Worksheet(1);
+        IXLBorder first = worksheet.Cell(1, 1).Style.Border;
+        IXLBorder last = worksheet.Cell(rowSpan, columnSpan).Style.Border;
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(first.TopBorder, Is.EqualTo(XLBorderStyleValues.Double));
+            Assert.That(first.TopBorderColor.Color.ToArgb(), Is.EqualTo(Color.Red.ToArgb()));
+            Assert.That(first.LeftBorderColor.Color.ToArgb(), Is.EqualTo(Color.Red.ToArgb()));
+            Assert.That(last.BottomBorderColor.Color.ToArgb(), Is.EqualTo(Color.Red.ToArgb()));
+            Assert.That(last.RightBorderColor.Color.ToArgb(), Is.EqualTo(Color.Red.ToArgb()));
+        }
+    }
+
+    [Test]
+    public void Export_WithBorderColorOnly_ShouldNotDrawAnyEdge() {
+        using XLWorkbook workbook = ExportSingleCell(new CellStyle { BorderColor = Color.Red }, 1, 1);
+
+        IXLBorder border = workbook.Worksheet(1).Cell(1, 1).Style.Border;
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(border.TopBorder, Is.EqualTo(XLBorderStyleValues.None));
+            Assert.That(border.BottomBorder, Is.EqualTo(XLBorderStyleValues.None));
+            Assert.That(border.LeftBorder, Is.EqualTo(XLBorderStyleValues.None));
+            Assert.That(border.RightBorder, Is.EqualTo(XLBorderStyleValues.None));
+        }
+    }
+
+    [Test]
+    public void Export_WithBorderSidesFromJson_ShouldMatchCodeConfiguration() {
+        SpreadsheetManager.SetRenderer(static () => new ExcelRenderer());
+        CellStyle style = new() {
+            TopBorderStyle = BorderLineStyle.Thick,
+            BottomBorderStyle = BorderLineStyle.Dashed,
+            LeftBorderStyle = BorderLineStyle.Dotted,
+            RightBorderStyle = BorderLineStyle.Double,
+            BorderColor = Color.FromArgb(31, 78, 121)
+        };
+        SpreadsheetDocument fromJson = SpreadsheetDocument.FromJson("""
+            [
+              {
+                "Templates": [
+                  {
+                    "Type": "Grid",
+                    "Rows": [
+                      {
+                        "Cells": [
+                          {
+                            "Value": "x",
+                            "Style": {
+                              "TopBorderStyle": "Thick",
+                              "BottomBorderStyle": "Dashed",
+                              "LeftBorderStyle": "Dotted",
+                              "RightBorderStyle": "Double",
+                              "BorderColor": "#1F4E79"
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+            """);
+
+        using MemoryStream stream = new(fromJson.Export());
+        using XLWorkbook jsonWorkbook = new(stream);
+        using XLWorkbook codeWorkbook = ExportSingleCell(style, 1, 1);
+        IXLBorder expected = codeWorkbook.Worksheet(1).Cell(1, 1).Style.Border;
+        IXLBorder actual = jsonWorkbook.Worksheet(1).Cell(1, 1).Style.Border;
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(actual.TopBorder, Is.EqualTo(expected.TopBorder));
+            Assert.That(actual.BottomBorder, Is.EqualTo(expected.BottomBorder));
+            Assert.That(actual.LeftBorder, Is.EqualTo(expected.LeftBorder));
+            Assert.That(actual.RightBorder, Is.EqualTo(expected.RightBorder));
+            Assert.That(actual.TopBorderColor.Color.ToArgb(), Is.EqualTo(expected.TopBorderColor.Color.ToArgb()));
+            Assert.That(actual.RightBorderColor.Color.ToArgb(), Is.EqualTo(expected.RightBorderColor.Color.ToArgb()));
+        }
+    }
+
+    private static XLWorkbook ExportSingleCell(CellStyle style, int columnSpan, int rowSpan) {
+        SpreadsheetDocument document = new(new ExcelRenderer());
+        document.CreateSheet("Borders")
+            .AddTemplate(new GridTemplate().CreateRow().CreateCell("x", columnSpan, rowSpan, style));
+
+        return new XLWorkbook(new MemoryStream(document.Export()));
+    }
 
     private sealed class NonSeekableWriteStream(Stream inner) : Stream {
         public override bool CanRead => false;

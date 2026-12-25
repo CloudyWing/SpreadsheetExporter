@@ -415,7 +415,7 @@ internal class SpreadsheetDocumentTests {
         string[] messages = diagnostics.Select(x => x.Message).ToArray();
 
         using (Assert.EnterMultipleScope()) {
-            Assert.That(diagnostics, Has.Count.EqualTo(10));
+            Assert.That(diagnostics, Has.Count.EqualTo(11));
             Assert.That(
                 diagnostics.Select(x => x.Code),
                 Is.All.EqualTo(LayoutDiagnosticCodes.UnsupportedRendererCapability)
@@ -430,6 +430,59 @@ internal class SpreadsheetDocumentTests {
             Assert.That(messages, Has.Some.Contains(nameof(RendererCapabilities.SupportsAutoFilter)));
             Assert.That(messages, Has.Some.Contains(nameof(RendererCapabilities.SupportsWorksheetProtection)));
             Assert.That(messages, Has.Some.Contains(nameof(RendererCapabilities.SupportsPageSettings)));
+            Assert.That(messages, Has.Some.Contains(nameof(RendererCapabilities.SupportsCellBorderSides)));
+        }
+    }
+
+    [Test]
+    public void GetRendererCapabilityDiagnostics_WithoutBorderSidesAndNoSupport_ShouldNotReportBorderSides() {
+        SpreadsheetDocument sut = new(new CapabilityRenderer(new RendererCapabilities { SupportsStyles = true }));
+        sut.CreateSheet().AddTemplate(new StubSheetTemplate(new TemplateLayout(
+            [new Cell { Point = new Point(0, 0), CellStyleGenerator = (_, _) => new CellStyle(HasBorder: true) }],
+            1,
+            new Dictionary<int, double?>()
+        )));
+
+        IReadOnlyList<LayoutDiagnostic> diagnostics = sut.GetRendererCapabilityDiagnostics();
+
+        Assert.That(diagnostics, Is.Empty);
+    }
+
+    [Test]
+    public void FromJson_WithBorderSidesOnNamedStyle_ShouldKeepClearOrOverrideEachSide() {
+        SpreadsheetManager.SetRenderer(() => new FakeRenderer());
+
+        SpreadsheetDocument sut = SpreadsheetDocument.FromJson("""
+            [
+              {
+                "Styles": {
+                  "boxed": { "TopBorderStyle": "Thick", "BottomBorderStyle": "Thick", "LeftBorderStyle": "Thick" }
+                },
+                "Templates": [
+                  {
+                    "Type": "Grid",
+                    "Rows": [
+                      {
+                        "Cells": [
+                          {
+                            "StyleName": "boxed",
+                            "Style": { "BottomBorderStyle": null, "LeftBorderStyle": "None", "RightBorderStyle": 1 }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+            """);
+
+        CellStyle style = sut.GetSheet(0).Templates.Single().GetLayout().Cells.Single().GetCellStyle();
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(style.TopBorderStyle, Is.EqualTo(BorderLineStyle.Thick));
+            Assert.That(style.BottomBorderStyle, Is.Null);
+            Assert.That(style.LeftBorderStyle, Is.EqualTo(BorderLineStyle.None));
+            Assert.That(style.RightBorderStyle, Is.EqualTo(BorderLineStyle.Thin));
         }
     }
 
@@ -445,7 +498,8 @@ internal class SpreadsheetDocumentTests {
             SupportsAutoFilter = true,
             SupportsMultipleSheets = true,
             SupportsWorksheetProtection = true,
-            SupportsPageSettings = true
+            SupportsPageSettings = true,
+            SupportsCellBorderSides = true
         };
         SpreadsheetDocument sut = CreateDocumentUsingAllCapabilities(new CapabilityRenderer(capabilities));
 
@@ -2671,7 +2725,7 @@ internal class SpreadsheetDocumentTests {
                     FormulaGenerator = (_, _) => "SUM(A1:A2)",
                     DataValidationGenerator = (_, _) => new DataValidation(),
                     HyperlinkGenerator = (_, _) => new WorkbookHyperlink("Second"),
-                    CellStyleGenerator = (_, _) => CellStyle.Empty
+                    CellStyleGenerator = (_, _) => new CellStyle { BottomBorderStyle = BorderLineStyle.Thin }
                 }
             ],
             1,

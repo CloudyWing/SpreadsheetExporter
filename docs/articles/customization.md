@@ -71,7 +71,7 @@ SpreadsheetManager.DefaultCellStyles = new CellStyleConfiguration {
 
 ## 框線樣式
 
-`HasBorder = true` 會套用細外框線。需要其他線條樣式時，設定 `BorderStyle` 屬性（`BorderLineStyle` 列舉），設定後不論 `HasBorder` 為何都會以該樣式繪製外框線：
+`HasBorder = true` 會套用細外框線。需要其他線條樣式時，設定 `BorderStyle` 屬性（`BorderLineStyle` 列舉）。設定後不論 `HasBorder` 為何都以該樣式繪製外框線，另外設定了單邊樣式的邊除外（見 [單邊框線與框線顏色](#單邊框線與框線顏色)）：
 
 ```csharp
 CellStyle totalStyle = SpreadsheetManager.DefaultCellStyles.FieldStyle with {
@@ -90,6 +90,28 @@ CellStyle totalStyle = SpreadsheetManager.DefaultCellStyles.FieldStyle with {
 | `Double` | 雙線 |
 
 `BorderStyle` 是 `init` 屬性，不屬於 `CellStyle` 的建構子參數，請以物件初始化器或 `with` 運算式設定。
+
+### 單邊框線與框線顏色
+
+`TopBorderStyle`、`BottomBorderStyle`、`LeftBorderStyle`、`RightBorderStyle` 分別設定各邊的線條樣式，`BorderColor` 設定框線顏色。以下只畫底線，例如簽名欄：
+
+```csharp
+CellStyle signature = new() {
+    BottomBorderStyle = BorderLineStyle.Thin,
+    BorderColor = Color.DimGray
+};
+```
+
+每一邊的樣式依下列順序決定，取第一個有值者：
+
+1. 該邊的屬性。`null`（預設）表示沿用下一項，`BorderLineStyle.None` 表示該邊不畫線。
+2. `BorderStyle`（不是 `None` 時）。
+3. `HasBorder` 為 `true` 時的細實線。
+4. 不畫線。
+
+因此 `HasBorder = true` 搭配 `TopBorderStyle = BorderLineStyle.None`，只有左、右、下三邊畫細線。合併儲存格的各邊畫在合併範圍的最外側。
+
+`BorderColor` 為 `Color.Empty`（預設）時不指定顏色，設定後套用到所有畫線的邊。只設定顏色而沒有任何一邊畫線時，不會畫線。
 
 ## 從設定檔讀取樣式
 

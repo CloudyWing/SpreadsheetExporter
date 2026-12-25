@@ -604,6 +604,11 @@ template 使用 `StyleName`、`HeaderStyleName` 或 `FieldStyleName` 引用時�
 | `VerticalAlignment` | `string` / `number` | 垂直對齊 |
 | `HasBorder` | `boolean` | 是否套用框線 |
 | `BorderStyle` | `string` / `number` | 外框線樣式，對應 `BorderLineStyle`（例如 `"Medium"`、`"Double"`） |
+| `TopBorderStyle` | `string` / `number` / `null` | 上框線樣式。`null` 沿用整體框線，`"None"` 不畫線 |
+| `BottomBorderStyle` | `string` / `number` / `null` | 下框線樣式，規則同上 |
+| `LeftBorderStyle` | `string` / `number` / `null` | 左框線樣式，規則同上 |
+| `RightBorderStyle` | `string` / `number` / `null` | 右框線樣式，規則同上 |
+| `BorderColor` | `string` / `object` | 框線顏色。字串須為命名色彩，或 `#` 開頭的 3、6、8 位十六進位色碼 |
 | `WrapText` | `boolean` | 是否自動換行 |
 | `BackgroundColor` | `string` / `object` | 背景色 |
 | `DataFormat` | `string` / `null` | Excel 格式字串 |
@@ -876,6 +881,12 @@ if (renderer is ISpreadsheetRendererWithCapabilities capableRenderer) {
 此方法只在 renderer 實作 `ISpreadsheetRendererWithCapabilities` 時回傳診斷；既有 renderer 未宣告能力時，診斷結果為空集合。
 
 `SupportsPageSettings` 涵蓋頁面方向、紙張大小、`FitToPagesWide` 縮放為指定頁寬、重複標題列與手動分頁。文件使用其中任一項，而 renderer 未宣告 `SupportsPageSettings` 時，會回報 `SE-RENDERER-001`。
+
+下列功能各有獨立的能力旗標。文件使用該功能而 renderer 未宣告對應旗標時，回報 `SE-RENDERER-001`：
+
+| 能力旗標 | 文件使用的功能 |
+| --- | --- |
+| `SupportsCellBorderSides` | 任一儲存格設定了單邊框線或 `BorderColor` |
 
 ```csharp
 IReadOnlyList<LayoutDiagnostic> diagnostics = document.GetRendererCapabilityDiagnostics();
