@@ -643,16 +643,18 @@ internal class SpreadsheetDocumentTests {
         )));
 
         IReadOnlyList<LayoutDiagnostic> diagnostics = sut.GetLayoutDiagnostics();
-        (int Column, int Row) validationCall = calls.Single();
+        (int Column, int Row)[] validationCalls = [.. calls];
         calls.Clear();
         sut.Export();
         Cell renderedCell = renderer.RenderedLayouts.Single().Cells.Single(x => x.HyperlinkGenerator is not null);
-        renderedCell.GetHyperlink();
+        CellHyperlink? rendered = renderedCell.GetHyperlink();
 
         using (Assert.EnterMultipleScope()) {
             Assert.That(diagnostics, Has.Count.EqualTo(1));
-            Assert.That(validationCall, Is.EqualTo((0, 3)));
-            Assert.That(calls.Single(), Is.EqualTo(validationCall));
+            // 版面診斷的目標檢查與錨點解析各呼叫一次；匯出時的結果已在 renderer 之前求值
+            Assert.That(validationCalls, Is.EqualTo(new[] { (0, 3), (0, 3) }));
+            Assert.That(calls, Is.EqualTo(new[] { (0, 3) }));
+            Assert.That(rendered, Is.TypeOf<WorkbookHyperlink>());
         }
     }
 

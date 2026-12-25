@@ -120,6 +120,14 @@ template.Columns
 
 本節整理既有程式碼升級後可能觀察到的行為變更。新增的 API 請參考各主題文件。
 
+### 超連結 generator 的呼叫時點
+
+匯出時，函式庫先呼叫每個儲存格的超連結 generator 以解析 `AnchorHyperlink`，再呼叫 renderer。`GetLayoutDiagnostics()` 對每個儲存格呼叫超連結 generator 兩次。generator 須無副作用且每次回傳相同結果。
+
+### 儲存格清單的列舉次數
+
+工作表只有一個模板時，匯出在呼叫 renderer 之前會多列舉一次 `TemplateLayout.Cells`。工作表含超連結時另外列舉一次，並先建成清單再交給 renderer。自訂模板若在列舉時才產生儲存格，清單須能重複列舉，且每次內容相同。
+
 ### Renderer 能力檢查
 
 `GetRendererCapabilityDiagnostics()`，以及 `ExportOptions.ValidateCapabilities` 啟用的匯出，需要判斷儲存格是否使用單邊框線或 `BorderColor`。renderer 未宣告 `SupportsCellBorderSides` 時，每個儲存格的 `CellStyleGenerator` 最多多呼叫一次，找到第一個使用這些設定的儲存格後不再呼叫。

@@ -165,10 +165,18 @@ public sealed class SpreadsheetDocument {
     /// <returns>The layout diagnostics.</returns>
     /// <remarks>
     /// Diagnostics include invalid or overlapping cell ranges, value and formula conflicts, invalid dimensions,
-    /// sheet names that violate the Excel naming rules, and case-insensitive duplicate sheet names.
+    /// sheet names that violate the Excel naming rules, case-insensitive duplicate sheet names, anchor hyperlinks
+    /// without a target, and duplicate anchor names.
+    /// Hyperlink generators are invoked twice for each cell.
     /// </remarks>
     public IReadOnlyList<LayoutDiagnostic> GetLayoutDiagnostics() {
-        return SheetLayoutValidator.GetDiagnostics(sheets);
+        List<IReadOnlyList<TemplateLayout>> templateLayouts = GetTemplateLayouts();
+        List<LayoutDiagnostic> diagnostics = [
+            .. SheetLayoutValidator.GetDiagnostics(sheets, templateLayouts),
+            .. ResolveLayouts(BuildLayouts(templateLayouts))
+        ];
+
+        return diagnostics.AsReadOnly();
     }
 
     /// <summary>
@@ -199,7 +207,10 @@ public sealed class SpreadsheetDocument {
     /// </summary>
     /// <returns>The rendered spreadsheet bytes.</returns>
     /// <exception cref="SheetDefinitionNotFoundException">No sheets have been created.</exception>
-    /// <exception cref="SpreadsheetLayoutException">A sheet has more than 1024 manual page breaks.</exception>
+    /// <exception cref="SpreadsheetLayoutException">
+    /// A sheet has more than 1024 manual page breaks, an anchor hyperlink has no valid target, or an anchor name is
+    /// declared more than once.
+    /// </exception>
     public byte[] Export() {
         return renderer.Render(CreateLayouts());
     }
@@ -216,7 +227,8 @@ public sealed class SpreadsheetDocument {
     /// <exception cref="ArgumentNullException"><paramref name="options"/> is <see langword="null"/>.</exception>
     /// <exception cref="SheetDefinitionNotFoundException">No sheets have been created.</exception>
     /// <exception cref="SpreadsheetLayoutException">
-    /// Validation is enabled and diagnostics are found, or a sheet has more than 1024 manual page breaks.
+    /// Validation is enabled and diagnostics are found, a sheet has more than 1024 manual page breaks,
+    /// an anchor hyperlink has no valid target, or an anchor name is declared more than once.
     /// </exception>
     public byte[] Export(ExportOptions options) {
         ArgumentNullException.ThrowIfNull(options);
@@ -229,12 +241,8 @@ public sealed class SpreadsheetDocument {
             throw new SheetDefinitionNotFoundException();
         }
 
-        List<IReadOnlyList<TemplateLayout>> templateLayouts = sheets
-            .Select(SheetLayout.GetTemplateLayouts)
-            .ToList();
-        List<SheetLayout> layouts = sheets
-            .Select((sheet, index) => new SheetLayout(sheet, DefaultFont, templateLayouts[index]))
-            .ToList();
+        List<IReadOnlyList<TemplateLayout>> templateLayouts = GetTemplateLayouts();
+        List<SheetLayout> layouts = BuildLayouts(templateLayouts);
         List<LayoutDiagnostic> diagnostics = [];
 
         if (options.ValidateLayout) {
@@ -243,6 +251,8 @@ public sealed class SpreadsheetDocument {
         } else {
             diagnostics.AddRange(GetPageBreakDiagnostics(layouts));
         }
+
+        diagnostics.AddRange(ResolveLayouts(layouts));
 
         if (options.ValidateCapabilities && renderer is ISpreadsheetRendererWithCapabilities capableRenderer) {
             diagnostics.AddRange(
@@ -262,7 +272,10 @@ public sealed class SpreadsheetDocument {
     /// </summary>
     /// <param name="path">The output file path.</param>
     /// <param name="fileMode">The file creation mode.</param>
-    /// <exception cref="SpreadsheetLayoutException">A sheet has more than 1024 manual page breaks.</exception>
+    /// <exception cref="SpreadsheetLayoutException">
+    /// A sheet has more than 1024 manual page breaks, an anchor hyperlink has no valid target, or an anchor name is
+    /// declared more than once.
+    /// </exception>
     public void ExportFile(string path, SpreadsheetFileMode fileMode = SpreadsheetFileMode.Create) {
         byte[] bytes = Export();
 
@@ -282,7 +295,10 @@ public sealed class SpreadsheetDocument {
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="stream"/> is not writable.</exception>
     /// <exception cref="SheetDefinitionNotFoundException">No sheets have been created.</exception>
-    /// <exception cref="SpreadsheetLayoutException">A sheet has more than 1024 manual page breaks.</exception>
+    /// <exception cref="SpreadsheetLayoutException">
+    /// A sheet has more than 1024 manual page breaks, an anchor hyperlink has no valid target, or an anchor name is
+    /// declared more than once.
+    /// </exception>
     public void Export(Stream stream) {
         ValidateWritableStream(stream);
         List<SheetLayout> layouts = CreateLayouts();
@@ -309,7 +325,10 @@ public sealed class SpreadsheetDocument {
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="stream"/> is not writable.</exception>
     /// <exception cref="SheetDefinitionNotFoundException">No sheets have been created.</exception>
-    /// <exception cref="SpreadsheetLayoutException">A sheet has more than 1024 manual page breaks.</exception>
+    /// <exception cref="SpreadsheetLayoutException">
+    /// A sheet has more than 1024 manual page breaks, an anchor hyperlink has no valid target, or an anchor name is
+    /// declared more than once.
+    /// </exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> is canceled.</exception>
     public async Task ExportAsync(Stream stream, CancellationToken cancellationToken = default) {
         ValidateWritableStream(stream);
@@ -331,7 +350,10 @@ public sealed class SpreadsheetDocument {
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
     /// <exception cref="SheetDefinitionNotFoundException">No sheets have been created.</exception>
-    /// <exception cref="SpreadsheetLayoutException">A sheet has more than 1024 manual page breaks.</exception>
+    /// <exception cref="SpreadsheetLayoutException">
+    /// A sheet has more than 1024 manual page breaks, an anchor hyperlink has no valid target, or an anchor name is
+    /// declared more than once.
+    /// </exception>
     /// <exception cref="IOException">
     /// <paramref name="fileMode"/> is <see cref="SpreadsheetFileMode.CreateNew"/> and the file already exists.
     /// </exception>
@@ -365,14 +387,30 @@ public sealed class SpreadsheetDocument {
             throw new SheetDefinitionNotFoundException();
         }
 
-        // 先建立全部版面再檢查，超過手動分頁上限時不會呼叫 renderer，也不會寫入任何輸出
-        List<SheetLayout> layouts = sheets.Select(s => new SheetLayout(s, DefaultFont)).ToList();
-        List<LayoutDiagnostic> diagnostics = GetPageBreakDiagnostics(layouts);
+        // 先建立全部版面再檢查。手動分頁超過上限、錨點無法解析或重複時，不會呼叫 renderer，也不會寫入任何輸出
+        List<SheetLayout> layouts = BuildLayouts(GetTemplateLayouts());
+        List<LayoutDiagnostic> diagnostics = [.. GetPageBreakDiagnostics(layouts), .. ResolveLayouts(layouts)];
         if (diagnostics.Count > 0) {
             throw new SpreadsheetLayoutException(diagnostics);
         }
 
         return layouts;
+    }
+
+    private List<IReadOnlyList<TemplateLayout>> GetTemplateLayouts() {
+        return sheets.Select(SheetLayout.GetTemplateLayouts).ToList();
+    }
+
+    private List<SheetLayout> BuildLayouts(IReadOnlyList<IReadOnlyList<TemplateLayout>> templateLayouts) {
+        return sheets
+            .Select((sheet, index) => new SheetLayout(sheet, DefaultFont, templateLayouts[index]))
+            .ToList();
+    }
+
+    private static List<LayoutDiagnostic> ResolveLayouts(IReadOnlyList<SheetLayout> layouts) {
+        List<LayoutDiagnostic> diagnostics = [];
+        AnchorResolver.Resolve(layouts, diagnostics);
+        return diagnostics;
     }
 
     private List<LayoutDiagnostic> GetPageBreakDiagnostics(IReadOnlyList<SheetLayout> layouts) {

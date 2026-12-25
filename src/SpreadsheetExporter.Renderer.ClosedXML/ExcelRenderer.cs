@@ -320,6 +320,10 @@ public class ExcelRenderer : ISpreadsheetRendererWithCapabilities, ISpreadsheetS
         XLHyperlink xlHyperlink = hyperlink switch {
             ExternalHyperlink external => new XLHyperlink(external.Uri, external.Tooltip ?? ""),
             WorkbookHyperlink workbook => new XLHyperlink(workbook.Reference, workbook.Tooltip ?? ""),
+            AnchorHyperlink anchor => throw new NotSupportedException(
+                $"Anchor link '{anchor.AnchorName}' is not resolved. "
+                + "Export documents that use anchor links through SpreadsheetDocument."
+            ),
             _ => throw new NotSupportedException($"Hyperlink type '{hyperlink.GetType().FullName}' is not supported.")
         };
 

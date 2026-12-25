@@ -373,5 +373,18 @@ namespace CloudyWing.SpreadsheetExporter.Tests.Templates.RecordSet {
                     .And.Property(nameof(ArgumentOutOfRangeException.ActualValue)).EqualTo(level)
             );
         }
+
+        [Test]
+        public void GetLayout_WithAnchorNameSelector_ShouldMarkTheFirstCellOfEachRecord() {
+            template.Columns.Add("Id", x => x.Id).Add("Copy", x => x.Id);
+            template.RecordAnchorNameSelector = x => $"r{x.Id}";
+
+            TemplateLayout layout = template.GetLayout();
+
+            Assert.That(
+                layout.Cells.Where(x => x.AnchorName is not null).Select(x => (x.Point.X, x.Point.Y, x.AnchorName)),
+                Is.EqualTo(new[] { (0, 1, "r0"), (0, 2, "r1"), (0, 3, "r2") })
+            );
+        }
     }
 }

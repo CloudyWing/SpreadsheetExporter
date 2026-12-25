@@ -77,6 +77,15 @@ public class RecordSetTemplate<T> : ISheetTemplate, ITableTemplate, IColumnWidth
     public Func<T, int>? RecordOutlineLevelSelector { get; set; }
 
     /// <summary>
+    /// Gets or sets the selector that returns the anchor name of each record row.
+    /// </summary>
+    /// <value>
+    /// A function whose result is assigned to <see cref="Cell.AnchorName"/> of the first cell of the record row,
+    /// or <see langword="null"/> to declare no anchors. Default is <see langword="null"/>.
+    /// </value>
+    public Func<T, string?>? RecordAnchorNameSelector { get; set; }
+
+    /// <summary>
     /// Gets the column span.
     /// </summary>
     /// <value>The column span.</value>
@@ -108,8 +117,11 @@ public class RecordSetTemplate<T> : ISheetTemplate, ITableTemplate, IColumnWidth
     private IEnumerable<Cell> GetRecordCells() {
         Point point = new(0, Columns.RowSpan);
         foreach (T record in CachedDataSource!) {
+            // 錨點只標在該筆資料的第一個儲存格
+            string? anchorName = RecordAnchorNameSelector?.Invoke(record);
             foreach (RecordSetColumnBase<T> column in Columns.LeafColumns) {
                 Cell cell = new() {
+                    AnchorName = point.X == 0 ? anchorName : null,
                     CellStyleGenerator = (cellIndex, rowIndex) => column.GetFieldStyle(new RecordContext<T>(cellIndex, rowIndex, record)),
                     Point = point,
                     Size = new Size(column.ColumnSpan, 1)

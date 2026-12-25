@@ -17,6 +17,40 @@ internal sealed class ExcelRendererHyperlinkTests {
     );
 
     [Test]
+    public void Export_AnchorHyperlink_ShouldWriteInternalAddressOfTheAnchor() {
+        SpreadsheetDocument document = new(new ExcelRenderer());
+        document.CreateSheet("Main").AddTemplate(new TestTemplate(
+            [CreateCell(0, 0, "go", new AnchorHyperlink("target", "tip"))]
+        ));
+        Cell target = CreateCell(2, 4, "here", null);
+        target.AnchorName = "target";
+        document.CreateSheet("dbo.Orders").AddTemplate(new TestTemplate([target]));
+
+        using XLWorkbook workbook = Load(document.Export());
+        XLHyperlink link = workbook.Worksheet("Main").Cell("A1").GetHyperlink();
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(link.InternalAddress, Is.EqualTo("'dbo.Orders'!C5"));
+            Assert.That(link.Tooltip, Is.EqualTo("tip"));
+        }
+    }
+
+    [Test]
+    public void Render_UnresolvedAnchorHyperlink_ShouldThrowNotSupportedException() {
+        SheetDefinition sheet = new SpreadsheetDocument(new ExcelRenderer()).CreateSheet("Main");
+        sheet.AddTemplate(new TestTemplate([CreateCell(0, 0, "go", new AnchorHyperlink("target"))]));
+        using MemoryStream stream = new();
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(
+                () => new ExcelRenderer().Render([new SheetLayout(sheet)], stream),
+                Throws.TypeOf<NotSupportedException>().With.Message.Contains(nameof(SpreadsheetDocument))
+            );
+            Assert.That(stream.Length, Is.Zero);
+        }
+    }
+
+    [Test]
     public void Render_WorkbookHyperlink_ShouldWriteInternalAddressAndTooltip() {
         byte[] bytes = Export(
             CreateCell(1, 1, "to Orders", new WorkbookHyperlink("dbo.Orders", tooltip: "前往明細")),

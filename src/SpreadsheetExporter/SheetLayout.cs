@@ -59,7 +59,7 @@ public class SheetLayout {
     /// <summary>
     /// Gets the pre-calculated cells for this sheet.
     /// </summary>
-    public IReadOnlyList<Cell> Cells { get; }
+    public IReadOnlyList<Cell> Cells { get; private set; }
 
     /// <summary>
     /// Gets the column widths indexed by zero-based column index.
@@ -149,6 +149,10 @@ public class SheetLayout {
     /// is displayed wider or narrower when the font name or size changes.
     /// </remarks>
     public CellFont? DefaultFont { get; }
+
+    internal void ReplaceCells(IReadOnlyList<Cell> cells) {
+        Cells = cells;
+    }
 
     internal static IReadOnlyList<TemplateLayout> GetTemplateLayouts(SheetDefinition sheet) {
         ArgumentNullException.ThrowIfNull(sheet);

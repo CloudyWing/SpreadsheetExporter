@@ -75,3 +75,12 @@ CloudyWing.SpreadsheetExporter.SheetLayout.RowOutlineLevels.get -> System.Collec
 CloudyWing.SpreadsheetExporter.SheetDefinition.SetOutlineSummaryPosition(CloudyWing.SpreadsheetExporter.OutlineSummaryPosition position) -> CloudyWing.SpreadsheetExporter.SheetDefinition!
 CloudyWing.SpreadsheetExporter.Templates.RecordSet.RecordSetTemplate<T>.RecordOutlineLevelSelector.get -> System.Func<T, int>?
 CloudyWing.SpreadsheetExporter.Templates.RecordSet.RecordSetTemplate<T>.RecordOutlineLevelSelector.set -> void
+CloudyWing.SpreadsheetExporter.AnchorHyperlink
+const CloudyWing.SpreadsheetExporter.LayoutDiagnosticCodes.AnchorNotFound = "SE-LAYOUT-009" -> string!
+const CloudyWing.SpreadsheetExporter.LayoutDiagnosticCodes.DuplicateAnchor = "SE-LAYOUT-010" -> string!
+CloudyWing.SpreadsheetExporter.AnchorHyperlink.AnchorHyperlink(string! anchorName, string? tooltip = null) -> void
+CloudyWing.SpreadsheetExporter.Cell.AnchorName.get -> string?
+CloudyWing.SpreadsheetExporter.Cell.AnchorName.set -> void
+CloudyWing.SpreadsheetExporter.AnchorHyperlink.AnchorName.get -> string!
+CloudyWing.SpreadsheetExporter.Templates.RecordSet.RecordSetTemplate<T>.RecordAnchorNameSelector.get -> System.Func<T, string?>?
+CloudyWing.SpreadsheetExporter.Templates.RecordSet.RecordSetTemplate<T>.RecordAnchorNameSelector.set -> void

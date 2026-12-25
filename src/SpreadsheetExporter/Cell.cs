@@ -52,6 +52,15 @@ public class Cell {
     public CellGenerator<CellHyperlink?>? HyperlinkGenerator { get; set; }
 
     /// <summary>
+    /// Gets or sets the anchor name that <see cref="AnchorHyperlink"/> uses to link to this cell.
+    /// </summary>
+    /// <value>
+    /// A name that is unique in the document and compared case-sensitively. <see langword="null"/> or a blank value
+    /// declares no anchor. Default is <see langword="null"/>.
+    /// </value>
+    public string? AnchorName { get; set; }
+
+    /// <summary>
     /// Gets or sets the zero-based column (X) and row (Y) position of this cell.
     /// </summary>
     /// <value>

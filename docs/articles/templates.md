@@ -65,7 +65,7 @@ template.CreateRow()
 
 ### 完整自訂儲存格
 
-使用 `Action<Cell>` 多載可同時設定值、公式、資料驗證與超連結：
+使用 `Action<Cell>` 多載可同時設定值、公式、資料驗證、超連結與錨點名稱：
 
 ```csharp
 template.CreateRow();
@@ -81,7 +81,7 @@ template.CreateCell(cell => {
 
 ### 超連結
 
-儲存格可設定超連結，目標分為外部網址與同一活頁簿內的位置。透過 `Action<Cell>` 多載設定 `HyperlinkGenerator`，generator 回傳 `null` 時該儲存格沒有連結。
+儲存格可設定超連結，目標可以是外部網址、同一活頁簿內的位置，或文件中的具名錨點。透過 `Action<Cell>` 多載設定 `HyperlinkGenerator`，generator 回傳 `null` 時該儲存格沒有連結。
 
 ```csharp
 template.CreateRow();
@@ -102,14 +102,33 @@ template.CreateCell(cell => {
 | --- | --- | --- |
 | `ExternalHyperlink` | 外部網址 | 只接受 `http`、`https` 與 `mailto` 的絕對網址。其他 scheme、相對網址與含控制字元的值，會在建立物件時拋出 `ArgumentException` |
 | `WorkbookHyperlink` | 同一活頁簿內的位置 | 以工作表名稱與儲存格位置指定目標，位置可為單一儲存格（如 `B2`）或範圍（如 `A1:C3`），省略時為 `A1`。工作表名稱直接傳入原名即可，名稱中的空白、句點與單引號由函式庫處理 |
+| `AnchorHyperlink` | 宣告了錨點名稱的儲存格 | 只需指定錨點名稱，匯出時換算成目標儲存格的位置。目標之前新增或移除列時，不必修改連結 |
 
-兩種型別都可選填 Tooltip，空字串視為不設定。連結物件建立後不可變，可由多個儲存格共用。
+三種型別都可選填 Tooltip，空字串視為不設定。連結物件建立後不可變，可由多個儲存格共用。
 
+錨點以 `Cell.AnchorName` 宣告：
+
+```csharp
+template.CreateRow();
+template.CreateCell(cell => {
+    cell.ValueGenerator = (_, _) => "合計";
+    cell.AnchorName = "total";
+});
+template.CreateCell(cell => {
+    cell.ValueGenerator = (_, _) => "前往合計";
+    cell.HyperlinkGenerator = (_, _) => new AnchorHyperlink("total");
+});
+```
+
+- **錨點名稱**：整份文件內唯一，區分大小寫，前後空白視為名稱的一部分。`null`、空字串或只含空白表示沒有宣告錨點。合併儲存格的錨點指向左上角。
+- **錨點檢查**：連結的錨點不存在或所在位置無效（`SE-LAYOUT-009`），或名稱重複（`SE-LAYOUT-010`）時，所有匯出方法都會拋出 `SpreadsheetLayoutException`。
+- **匯出方式**：錨點連結由 `SpreadsheetDocument` 解析，直接呼叫 renderer 時拋出 `NotSupportedException`。
+- **列分組**：連結不會展開已收合的列。
 - **外觀**：函式庫不會自動套用藍字與底線，連結外觀完全由儲存格樣式決定。`SpreadsheetManager.DefaultCellStyles.HyperlinkStyle` 提供藍字加底線、無框線的樣式，需要保留框線時以 `with` 組合，例如 `FieldStyle with { Font = HyperlinkStyle.Font }`。
 - **與公式並用**：同一個儲存格可同時設定 `FormulaGenerator` 與 `HyperlinkGenerator`。
 - **合併儲存格**：設定 `columnSpan` 或 `rowSpan` 時，連結寫在合併範圍的左上角儲存格。
-- **目標工作表檢查**：`GetLayoutDiagnostics()` 與 `ValidateLayout()` 會檢查活頁簿內連結的目標工作表是否存在於同一份文件，名稱比對不分大小寫，不存在時回報 `SE-LAYOUT-007`。`Export()` 預設不驗證，指向不存在工作表的連結仍會寫入檔案。連結目標須使用工作表的最終名稱，工作表名稱重複時 `CreateSheet` 會改名為 `名稱(1)`，連結不會跟著改寫。
-- **generator 的呼叫次數**：版面驗證與輸出各會呼叫一次 `HyperlinkGenerator`，generator 須無副作用且每次回傳相同結果。
+- **目標工作表檢查**：`GetLayoutDiagnostics()` 與 `ValidateLayout()` 會檢查活頁簿內連結的目標工作表是否存在於同一份文件，名稱比對不分大小寫，不存在時回報 `SE-LAYOUT-007`。`Export()` 預設不檢查目標工作表，指向不存在工作表的連結仍會寫入檔案。連結目標須使用工作表的最終名稱，工作表名稱重複時 `CreateSheet` 會改名為 `名稱(1)`，連結不會跟著改寫。
+- **generator 的呼叫次數**：匯出時每個儲存格呼叫一次 `HyperlinkGenerator`，`Export(ExportOptions)` 啟用 `ValidateLayout` 時另加一次，`GetLayoutDiagnostics()` 呼叫兩次。generator 須無副作用且每次回傳相同結果。
 - **Renderer 支援**：Renderer 須宣告 `RendererCapabilities.SupportsHyperlinks`。內建的 ClosedXML renderer 支援超連結。
 
 ## DataTableTemplate
@@ -378,7 +397,24 @@ tableList.Columns.Add<string>(
 );
 ```
 
-連結型別、外觀、目標工作表檢查與 generator 的注意事項，與 GridTemplate 的 [超連結](#超連結) 相同。繼承 `RecordSetColumnBase<T>` 自訂的欄位類別目前不支援超連結。
+`RecordAnchorNameSelector` 把每筆記錄的錨點名稱標在該列的第一個儲存格，其他儲存格可用 `AnchorHyperlink` 連到該列：
+
+```csharp
+RecordSetTemplate<TableEntry> details = new RecordSetTemplate<TableEntry>(entries) {
+    RecordAnchorNameSelector = entry => $"detail:{entry.SheetName}"
+};
+details.Columns.Add("名稱", entry => entry.Name);
+
+tableList.Columns.Add(
+    "明細",
+    configureGenerators: config => {
+        config.UseValue(_ => "前往");
+        config.UseHyperlink(context => new AnchorHyperlink($"detail:{context.Record.SheetName}"));
+    }
+);
+```
+
+連結型別、錨點名稱、外觀、目標檢查與 generator 的注意事項，與 GridTemplate 的 [超連結](#超連結) 相同。繼承 `RecordSetColumnBase<T>` 自訂的欄位類別目前不支援超連結。
 
 ### 列分組
 

@@ -125,6 +125,8 @@ try {
 - 自動篩選的指定範圍是否有效（`SE-LAYOUT-001`），超出工作表上限 1,048,576 列或 16,384 欄的範圍也視為無效。
 - 重複標題列的指定範圍是否有效（`SE-LAYOUT-001`），超出工作表上限 1,048,576 列的範圍也視為無效。
 - 手動分頁數量是否超過工作表上限 1024（`SE-LAYOUT-008`）。
+- `AnchorHyperlink` 指定的錨點是否存在，且所在位置是否有效（`SE-LAYOUT-009`）。所在工作表名稱空白，或欄、列座標超出工作表範圍時視為位置無效。每個使用該連結的儲存格各回報一筆。
+- 錨點名稱是否重複（`SE-LAYOUT-010`），比對時區分大小寫，第一個宣告之後的每個宣告各回報一筆。
 
 診斷代碼定義於 `LayoutDiagnosticCodes`：
 
@@ -138,13 +140,15 @@ try {
 | `SE-LAYOUT-006` | `DuplicateSheetName` | 工作表名稱重複（不分大小寫） |
 | `SE-LAYOUT-007` | `HyperlinkTargetSheetNotFound` | 活頁簿內超連結的目標工作表不存在（不分大小寫） |
 | `SE-LAYOUT-008` | `TooManyPageBreaks` | 手動分頁數量超過工作表上限 1024，匯出時一律拋出例外 |
+| `SE-LAYOUT-009` | `AnchorNotFound` | 錨點連結指定的錨點不存在或所在位置無效，匯出時一律拋出例外 |
+| `SE-LAYOUT-010` | `DuplicateAnchor` | 錨點名稱重複（區分大小寫），匯出時一律拋出例外 |
 | `SE-RENDERER-001` | `UnsupportedRendererCapability` | renderer 不支援文件使用的功能，由 `GetRendererCapabilityDiagnostics()` 回報 |
 
 `CreateSheet` 只會在建立時避開重複名稱；透過 `SheetName` 或 `SetSheetName` 改名時不會檢查，以便依任意順序調換名稱，請在匯出前以診斷 API 確認。
 
-檢查超連結目標時會呼叫儲存格的超連結 generator，因此版面驗證與輸出各會呼叫一次，generator 須無副作用且每次回傳相同結果。未呼叫診斷 API 就直接 `Export()` 時，指向不存在工作表的連結仍會寫入檔案。
+檢查超連結目標時會呼叫儲存格的超連結 generator。匯出時每個儲存格呼叫一次，`Export(ExportOptions)` 啟用 `ValidateLayout` 時另加一次，`GetLayoutDiagnostics()` 呼叫兩次。generator 須無副作用且每次回傳相同結果。未呼叫診斷 API 就直接 `Export()` 時，指向不存在工作表的連結仍會寫入檔案。
 
-`Export()` 不會自動呼叫 `ValidateLayout()`，因此既有匯出流程維持原本行為。需要 render 前驗證時，由呼叫端明確呼叫診斷 API，或改用 `Export(ExportOptions)`：
+`Export()` 不會自動呼叫 `ValidateLayout()`，只檢查匯出時一律拋出例外的項目（`SE-LAYOUT-008` 至 `SE-LAYOUT-010`）。需要 render 前驗證時，由呼叫端明確呼叫診斷 API，或改用 `Export(ExportOptions)`：
 
 ```csharp
 byte[] bytes = document.Export(new ExportOptions {
@@ -158,9 +162,11 @@ byte[] bytes = document.Export(new ExportOptions {
 | `ValidateLayout` | `false` | render 前檢查 `GetLayoutDiagnostics()` 的診斷 |
 | `ValidateCapabilities` | `false` | render 前檢查 `GetRendererCapabilityDiagnostics()` 的診斷 |
 
-發現診斷時拋出 `SpreadsheetLayoutException`，`Diagnostics` 會同時包含版面與 renderer 能力的診斷，且不會呼叫 renderer。啟用驗證時每個 template 的 `GetLayout()` 只計算一次，驗證與 render 共用同一份結果。`ExportOptions.Default` 不做選用的驗證，與 `Export()` 相同，手動分頁上限仍會檢查，見下一段。`Export(Stream)` 與非同步匯出不提供此選項，需要時請先呼叫 `ValidateLayout()`。
+發現診斷時拋出 `SpreadsheetLayoutException`，`Diagnostics` 會同時包含版面與 renderer 能力的診斷，且不會呼叫 renderer。啟用驗證時每個 template 的 `GetLayout()` 只計算一次，驗證與 render 共用同一份結果。`ExportOptions.Default` 不做選用的驗證，與 `Export()` 相同，`SE-LAYOUT-008` 至 `SE-LAYOUT-010` 仍會檢查，見下方說明。`Export(Stream)` 與非同步匯出不提供此選項，需要時請先呼叫 `ValidateLayout()`。
 
 手動分頁數量超過工作表上限（`SE-LAYOUT-008`）時，不論是否啟用驗證，所有匯出方法都會在呼叫 renderer 前拋出 `SpreadsheetLayoutException`，不寫入 stream，也不建立檔案。Excel 會把超過上限的檔案判定為損毀，修復後移除全部手動分頁。
+
+錨點不存在或所在位置無效（`SE-LAYOUT-009`）或名稱重複（`SE-LAYOUT-010`）時同樣一律拋出 `SpreadsheetLayoutException`，不呼叫 renderer。
 
 ## 匯出
 
@@ -736,6 +742,7 @@ template 使用 `StyleName`、`HeaderStyleName` 或 `FieldStyleName` 引用時�
 - 指定自動篩選範圍（`SheetDefinition.AutoFilterRange`）。`IsAutoFilterEnabled` 為 `true` 時，範圍依 [SheetDefinition](sheet-definition.md) 的自動篩選判定順序決定。
 - `RecordSet` 欄位的 `Width`。欄寬請改用工作表層級的 `ColumnWidths`。
 - 列分組（`RecordOutlineLevelSelector`）與分組摘要列位置。
+- 錨點名稱與 `AnchorHyperlink`。
 
 ### JSON 錯誤診斷
 
