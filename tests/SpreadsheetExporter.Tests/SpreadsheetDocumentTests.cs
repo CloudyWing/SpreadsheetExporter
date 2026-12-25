@@ -415,7 +415,7 @@ internal class SpreadsheetDocumentTests {
         string[] messages = diagnostics.Select(x => x.Message).ToArray();
 
         using (Assert.EnterMultipleScope()) {
-            Assert.That(diagnostics, Has.Count.EqualTo(13));
+            Assert.That(diagnostics, Has.Count.EqualTo(15));
             Assert.That(
                 diagnostics.Select(x => x.Code),
                 Is.All.EqualTo(LayoutDiagnosticCodes.UnsupportedRendererCapability)
@@ -433,6 +433,8 @@ internal class SpreadsheetDocumentTests {
             Assert.That(messages, Has.Some.Contains(nameof(RendererCapabilities.SupportsCellBorderSides)));
             Assert.That(messages, Has.Some.Contains(nameof(RendererCapabilities.SupportsRowOutlines)));
             Assert.That(messages, Has.Some.Contains(nameof(RendererCapabilities.SupportsImages)));
+            Assert.That(messages, Has.Some.Contains(nameof(RendererCapabilities.SupportsHeaderFooter)));
+            Assert.That(messages, Has.Some.Contains(nameof(RendererCapabilities.SupportsPageMargins)));
         }
     }
 
@@ -503,7 +505,9 @@ internal class SpreadsheetDocumentTests {
             SupportsPageSettings = true,
             SupportsCellBorderSides = true,
             SupportsRowOutlines = true,
-            SupportsImages = true
+            SupportsImages = true,
+            SupportsHeaderFooter = true,
+            SupportsPageMargins = true
         };
         SpreadsheetDocument sut = CreateDocumentUsingAllCapabilities(new CapabilityRenderer(capabilities));
 
@@ -2725,7 +2729,11 @@ internal class SpreadsheetDocumentTests {
         sheet.SetFreezePanes(1, 1);
         sheet.SetAutoFilterEnabled();
         sheet.SetPassword("password");
-        sheet.ConfigurePageSettings(settings => settings.PageOrientation = PageOrientation.Landscape);
+        sheet.ConfigurePageSettings(settings => {
+            settings.PageOrientation = PageOrientation.Landscape;
+            settings.Header.Left.AddText("Header");
+            settings.TopMargin = 1;
+        });
         sheet.AddTemplate(new StubSheetTemplate(new TemplateLayout(
             [
                 new Cell {

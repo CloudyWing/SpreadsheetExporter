@@ -62,6 +62,12 @@ public static class LayoutDiagnosticCodes {
     public const string DuplicateAnchor = "SE-LAYOUT-010";
 
     /// <summary>
+    /// Indicates that the format code of a page header or footer is longer than 255 characters.
+    /// Exporting a document that contains such a sheet throws <see cref="Exceptions.SpreadsheetLayoutException"/>.
+    /// </summary>
+    public const string HeaderFooterTooLong = "SE-LAYOUT-011";
+
+    /// <summary>
     /// Indicates that the renderer does not support a feature used by the document.
     /// </summary>
     public const string UnsupportedRendererCapability = "SE-RENDERER-001";

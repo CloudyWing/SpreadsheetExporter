@@ -10,6 +10,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using CloudyWing.SpreadsheetExporter.Exceptions;
+using CloudyWing.SpreadsheetExporter.Util;
 using CloudyWing.SpreadsheetExporter.Templates;
 using CloudyWing.SpreadsheetExporter.Templates.Json;
 
@@ -166,7 +167,7 @@ public sealed class SpreadsheetDocument {
     /// <remarks>
     /// Diagnostics include invalid or overlapping cell ranges, value and formula conflicts, invalid dimensions,
     /// sheet names that violate the Excel naming rules, case-insensitive duplicate sheet names, anchor hyperlinks
-    /// without a target, and duplicate anchor names.
+    /// without a target, duplicate anchor names, and page headers or footers that are too long.
     /// Hyperlink generators are invoked twice for each cell.
     /// </remarks>
     public IReadOnlyList<LayoutDiagnostic> GetLayoutDiagnostics() {
@@ -208,8 +209,8 @@ public sealed class SpreadsheetDocument {
     /// <returns>The rendered spreadsheet bytes.</returns>
     /// <exception cref="SheetDefinitionNotFoundException">No sheets have been created.</exception>
     /// <exception cref="SpreadsheetLayoutException">
-    /// A sheet has more than 1024 manual page breaks, an anchor hyperlink has no valid target, or an anchor name is
-    /// declared more than once.
+    /// A sheet has more than 1024 manual page breaks, an anchor hyperlink has no valid target, an anchor name is
+    /// declared more than once, or a page header or footer is longer than 255 characters.
     /// </exception>
     public byte[] Export() {
         return renderer.Render(CreateLayouts());
@@ -228,7 +229,8 @@ public sealed class SpreadsheetDocument {
     /// <exception cref="SheetDefinitionNotFoundException">No sheets have been created.</exception>
     /// <exception cref="SpreadsheetLayoutException">
     /// Validation is enabled and diagnostics are found, a sheet has more than 1024 manual page breaks,
-    /// an anchor hyperlink has no valid target, or an anchor name is declared more than once.
+    /// an anchor hyperlink has no valid target, an anchor name is declared more than once, or a page header or footer
+    /// is longer than 255 characters.
     /// </exception>
     public byte[] Export(ExportOptions options) {
         ArgumentNullException.ThrowIfNull(options);
@@ -273,8 +275,8 @@ public sealed class SpreadsheetDocument {
     /// <param name="path">The output file path.</param>
     /// <param name="fileMode">The file creation mode.</param>
     /// <exception cref="SpreadsheetLayoutException">
-    /// A sheet has more than 1024 manual page breaks, an anchor hyperlink has no valid target, or an anchor name is
-    /// declared more than once.
+    /// A sheet has more than 1024 manual page breaks, an anchor hyperlink has no valid target, an anchor name is
+    /// declared more than once, or a page header or footer is longer than 255 characters.
     /// </exception>
     public void ExportFile(string path, SpreadsheetFileMode fileMode = SpreadsheetFileMode.Create) {
         byte[] bytes = Export();
@@ -296,8 +298,8 @@ public sealed class SpreadsheetDocument {
     /// <exception cref="ArgumentException"><paramref name="stream"/> is not writable.</exception>
     /// <exception cref="SheetDefinitionNotFoundException">No sheets have been created.</exception>
     /// <exception cref="SpreadsheetLayoutException">
-    /// A sheet has more than 1024 manual page breaks, an anchor hyperlink has no valid target, or an anchor name is
-    /// declared more than once.
+    /// A sheet has more than 1024 manual page breaks, an anchor hyperlink has no valid target, an anchor name is
+    /// declared more than once, or a page header or footer is longer than 255 characters.
     /// </exception>
     public void Export(Stream stream) {
         ValidateWritableStream(stream);
@@ -326,8 +328,8 @@ public sealed class SpreadsheetDocument {
     /// <exception cref="ArgumentException"><paramref name="stream"/> is not writable.</exception>
     /// <exception cref="SheetDefinitionNotFoundException">No sheets have been created.</exception>
     /// <exception cref="SpreadsheetLayoutException">
-    /// A sheet has more than 1024 manual page breaks, an anchor hyperlink has no valid target, or an anchor name is
-    /// declared more than once.
+    /// A sheet has more than 1024 manual page breaks, an anchor hyperlink has no valid target, an anchor name is
+    /// declared more than once, or a page header or footer is longer than 255 characters.
     /// </exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> is canceled.</exception>
     public async Task ExportAsync(Stream stream, CancellationToken cancellationToken = default) {
@@ -351,8 +353,8 @@ public sealed class SpreadsheetDocument {
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
     /// <exception cref="SheetDefinitionNotFoundException">No sheets have been created.</exception>
     /// <exception cref="SpreadsheetLayoutException">
-    /// A sheet has more than 1024 manual page breaks, an anchor hyperlink has no valid target, or an anchor name is
-    /// declared more than once.
+    /// A sheet has more than 1024 manual page breaks, an anchor hyperlink has no valid target, an anchor name is
+    /// declared more than once, or a page header or footer is longer than 255 characters.
     /// </exception>
     /// <exception cref="IOException">
     /// <paramref name="fileMode"/> is <see cref="SpreadsheetFileMode.CreateNew"/> and the file already exists.
@@ -387,7 +389,8 @@ public sealed class SpreadsheetDocument {
             throw new SheetDefinitionNotFoundException();
         }
 
-        // 先建立全部版面再檢查。手動分頁超過上限、錨點無法解析或重複時，不會呼叫 renderer，也不會寫入任何輸出
+        // 先建立全部版面再檢查。手動分頁超過上限、錨點無法解析或重複、頁首頁尾過長時，
+        // 不會呼叫 renderer，也不會寫入任何輸出
         List<SheetLayout> layouts = BuildLayouts(GetTemplateLayouts());
         List<LayoutDiagnostic> diagnostics = [.. GetPageBreakDiagnostics(layouts), .. ResolveLayouts(layouts)];
         if (diagnostics.Count > 0) {
@@ -410,7 +413,49 @@ public sealed class SpreadsheetDocument {
     private static List<LayoutDiagnostic> ResolveLayouts(IReadOnlyList<SheetLayout> layouts) {
         List<LayoutDiagnostic> diagnostics = [];
         AnchorResolver.Resolve(layouts, diagnostics);
+        AppendHeaderFooterDiagnostics(layouts, diagnostics);
         return diagnostics;
+    }
+
+    private static void AppendHeaderFooterDiagnostics(
+        IReadOnlyList<SheetLayout> layouts, List<LayoutDiagnostic> diagnostics
+    ) {
+        for (int sheetIndex = 0; sheetIndex < layouts.Count; sheetIndex++) {
+            SheetLayout layout = layouts[sheetIndex];
+            AppendHeaderFooterDiagnostic(
+                diagnostics, layout, sheetIndex, nameof(PageSettings.Header), layout.PageSettings.Header
+            );
+            AppendHeaderFooterDiagnostic(
+                diagnostics, layout, sheetIndex, nameof(PageSettings.Footer), layout.PageSettings.Footer
+            );
+        }
+    }
+
+    private static void AppendHeaderFooterDiagnostic(
+        List<LayoutDiagnostic> diagnostics,
+        SheetLayout layout,
+        int sheetIndex,
+        string propertyName,
+        PageHeaderFooter headerFooter
+    ) {
+        int length = headerFooter.FormatCode.Length;
+        if (length <= ExcelWorksheetLimits.MaxHeaderFooterLength) {
+            return;
+        }
+
+        diagnostics.Add(new LayoutDiagnostic(
+            LayoutDiagnosticCodes.HeaderFooterTooLong,
+            $"The page {propertyName.ToLowerInvariant()} of sheet '{layout.SheetName}' is {length} characters long, "
+            + $"which exceeds the limit of {ExcelWorksheetLimits.MaxHeaderFooterLength}.",
+            null,
+            new CellSource(
+                sheetIndex,
+                layout.SheetName,
+                -1,
+                nameof(SheetDefinition),
+                $"Sheets[{sheetIndex}].PageSettings.{propertyName}"
+            )
+        ));
     }
 
     private List<LayoutDiagnostic> GetPageBreakDiagnostics(IReadOnlyList<SheetLayout> layouts) {
@@ -770,6 +815,172 @@ public sealed class SpreadsheetDocument {
                 pageSettingsContext.Property(nameof(PageSettings.FitToPagesWide))
             );
         }
+
+        PopulatePageMargins(pageSettings, pageSettingsElement, pageSettingsContext);
+
+        if (pageSettingsElement.TryGetPropertyIgnoreCase(nameof(PageSettings.Header), out JsonElement headerElement)) {
+            PopulateHeaderFooter(
+                pageSettings.Header, headerElement, pageSettingsContext.Property(nameof(PageSettings.Header))
+            );
+        }
+
+        if (pageSettingsElement.TryGetPropertyIgnoreCase(nameof(PageSettings.Footer), out JsonElement footerElement)) {
+            PopulateHeaderFooter(
+                pageSettings.Footer, footerElement, pageSettingsContext.Property(nameof(PageSettings.Footer))
+            );
+        }
+    }
+
+    private static void PopulatePageMargins(
+        PageSettings pageSettings, JsonElement pageSettingsElement, JsonParseContext pageSettingsContext
+    ) {
+        if (pageSettingsElement.TryGetPropertyIgnoreCase(nameof(PageSettings.TopMargin), out JsonElement topElement)) {
+            pageSettings.TopMargin = ParseMargin(
+                topElement, pageSettingsContext.Property(nameof(PageSettings.TopMargin))
+            );
+        }
+
+        if (pageSettingsElement.TryGetPropertyIgnoreCase(
+            nameof(PageSettings.BottomMargin), out JsonElement bottomElement
+        )) {
+            pageSettings.BottomMargin = ParseMargin(
+                bottomElement, pageSettingsContext.Property(nameof(PageSettings.BottomMargin))
+            );
+        }
+
+        if (pageSettingsElement.TryGetPropertyIgnoreCase(
+            nameof(PageSettings.LeftMargin), out JsonElement leftElement
+        )) {
+            pageSettings.LeftMargin = ParseMargin(
+                leftElement, pageSettingsContext.Property(nameof(PageSettings.LeftMargin))
+            );
+        }
+
+        if (pageSettingsElement.TryGetPropertyIgnoreCase(
+            nameof(PageSettings.RightMargin), out JsonElement rightElement
+        )) {
+            pageSettings.RightMargin = ParseMargin(
+                rightElement, pageSettingsContext.Property(nameof(PageSettings.RightMargin))
+            );
+        }
+
+        if (pageSettingsElement.TryGetPropertyIgnoreCase(
+            nameof(PageSettings.IsHorizontallyCentered), out JsonElement centeredElement
+        )) {
+            JsonParseContext centeredContext = pageSettingsContext.Property(
+                nameof(PageSettings.IsHorizontallyCentered)
+            );
+            JsonStyleParser.EnsureWellFormedString(centeredElement, centeredContext);
+            pageSettings.IsHorizontallyCentered = centeredElement.GetBooleanValue(centeredContext);
+        }
+    }
+
+    private static double? ParseMargin(JsonElement element, JsonParseContext context) {
+        if (element.ValueKind == JsonValueKind.Null) {
+            return null;
+        }
+
+        JsonStyleParser.EnsureWellFormedString(element, context);
+        double margin = element.GetDoubleValue(context);
+        return double.IsFinite(margin) && margin >= 0
+            ? margin
+            : throw JsonParseExceptionFactory.InvalidValue(context, "must be a number greater than or equal to 0.");
+    }
+
+    private static void PopulateHeaderFooter(
+        PageHeaderFooter headerFooter, JsonElement element, JsonParseContext context
+    ) {
+        if (element.ValueKind == JsonValueKind.Null) {
+            headerFooter.Left.Clear();
+            headerFooter.Center.Clear();
+            headerFooter.Right.Clear();
+            return;
+        }
+
+        if (element.ValueKind != JsonValueKind.Object) {
+            throw JsonParseExceptionFactory.InvalidType(context, "a JSON object or null");
+        }
+
+        if (element.TryGetPropertyIgnoreCase(nameof(PageHeaderFooter.Left), out JsonElement leftElement)) {
+            PopulateSection(headerFooter.Left, leftElement, context.Property(nameof(PageHeaderFooter.Left)));
+        }
+
+        if (element.TryGetPropertyIgnoreCase(nameof(PageHeaderFooter.Center), out JsonElement centerElement)) {
+            PopulateSection(headerFooter.Center, centerElement, context.Property(nameof(PageHeaderFooter.Center)));
+        }
+
+        if (element.TryGetPropertyIgnoreCase(nameof(PageHeaderFooter.Right), out JsonElement rightElement)) {
+            PopulateSection(headerFooter.Right, rightElement, context.Property(nameof(PageHeaderFooter.Right)));
+        }
+
+        if (headerFooter.FormatCode.Length > ExcelWorksheetLimits.MaxHeaderFooterLength) {
+            throw JsonParseExceptionFactory.InvalidValue(
+                context,
+                $"exceeds the limit of {ExcelWorksheetLimits.MaxHeaderFooterLength} characters after encoding."
+            );
+        }
+    }
+
+    private static void PopulateSection(
+        HeaderFooterSection section, JsonElement element, JsonParseContext context
+    ) {
+        section.Clear();
+        switch (element.ValueKind) {
+            case JsonValueKind.Null:
+                return;
+            case JsonValueKind.String:
+                AddSectionText(section, element, context);
+                return;
+            case JsonValueKind.Array:
+                int index = 0;
+                foreach (JsonElement item in element.EnumerateArray()) {
+                    AddSectionItem(section, item, context.Index(index++));
+                }
+
+                return;
+            default:
+                throw JsonParseExceptionFactory.InvalidType(context, "a string, an array, or null");
+        }
+    }
+
+    private static void AddSectionItem(HeaderFooterSection section, JsonElement item, JsonParseContext context) {
+        if (item.ValueKind == JsonValueKind.String) {
+            AddSectionText(section, item, context);
+            return;
+        }
+
+        if (item.ValueKind != JsonValueKind.Object) {
+            throw JsonParseExceptionFactory.InvalidType(context, "a string or a JSON object");
+        }
+
+        JsonParseContext fieldContext = context.Property("Field");
+        if (!item.TryGetPropertyIgnoreCase("Field", out JsonElement fieldElement)) {
+            throw JsonParseExceptionFactory.MissingRequiredProperty(fieldContext);
+        }
+
+        if (fieldElement.ValueKind != JsonValueKind.String) {
+            throw JsonParseExceptionFactory.InvalidType(fieldContext, "a string");
+        }
+
+        JsonStyleParser.EnsureWellFormedString(fieldElement, fieldContext);
+        string? field = fieldElement.GetString();
+        if (string.Equals(field, "PageNumber", StringComparison.OrdinalIgnoreCase)) {
+            section.AddPageNumber();
+        } else if (string.Equals(field, "TotalPages", StringComparison.OrdinalIgnoreCase)) {
+            section.AddTotalPages();
+        } else {
+            throw JsonParseExceptionFactory.InvalidValue(fieldContext, $"contains unknown field '{field}'.");
+        }
+    }
+
+    private static void AddSectionText(HeaderFooterSection section, JsonElement element, JsonParseContext context) {
+        JsonStyleParser.EnsureWellFormedString(element, context);
+        string text = element.GetString()!;
+        if (!XmlTextUtils.IsValid(text)) {
+            throw JsonParseExceptionFactory.InvalidValue(context, "contains characters that XML does not allow.");
+        }
+
+        section.AddText(text);
     }
 
     private static RowRange ParseRowRange(JsonElement element, JsonParseContext context) {

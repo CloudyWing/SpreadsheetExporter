@@ -68,4 +68,14 @@ public sealed record RendererCapabilities {
     /// Gets a value indicating whether the renderer supports cell images.
     /// </summary>
     public bool SupportsImages { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether the renderer supports page headers and footers.
+    /// </summary>
+    public bool SupportsHeaderFooter { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether the renderer supports page margins and horizontal centering.
+    /// </summary>
+    public bool SupportsPageMargins { get; init; }
 }

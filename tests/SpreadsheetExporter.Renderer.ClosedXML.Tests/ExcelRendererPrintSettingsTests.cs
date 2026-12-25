@@ -447,4 +447,72 @@ internal sealed class ExcelRendererPrintSettingsTests {
     private static XLWorkbook Load(byte[] bytes) {
         return new XLWorkbook(new MemoryStream(bytes));
     }
+
+    [Test]
+    public void Render_HeaderFooter_ShouldWriteFormatCodeAndDistances() {
+        string header = "";
+        byte[] bytes = Export(sheet => {
+            sheet.PageSettings.Header.Left.AddText("A&B");
+            sheet.PageSettings.Header.Right.AddPageNumber().AddText("-1");
+            sheet.PageSettings.Footer.Center.AddPageNumber().AddText("/").AddTotalPages();
+            header = sheet.PageSettings.Header.FormatCode;
+        });
+
+        XElement headerFooter = GetSheetPart(bytes).Root!.Element(MainNamespace + "headerFooter")!;
+        using XLWorkbook workbook = Load(bytes);
+        IXLMargins margins = workbook.Worksheet(1).PageSetup.Margins;
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(headerFooter.Element(MainNamespace + "oddHeader")!.Value, Is.EqualTo(header));
+            Assert.That(headerFooter.Element(MainNamespace + "oddHeader")!.Value, Is.EqualTo("&LA&&B&R&P&B&B-1"));
+            Assert.That(headerFooter.Element(MainNamespace + "oddFooter")!.Value, Is.EqualTo("&C&P/&N"));
+            Assert.That(headerFooter.Element(MainNamespace + "evenFooter")!.Value, Is.EqualTo("&C&P/&N"));
+            Assert.That(margins.Header, Is.EqualTo(0.3));
+            Assert.That(margins.Footer, Is.EqualTo(0.3));
+        }
+    }
+
+    [Test]
+    public void Render_HeaderWithMaximumLength_ShouldReadBackUnchanged() {
+        string expected = "&L" + new string('a', 253);
+        byte[] bytes = Export(sheet => sheet.PageSettings.Header.Left.AddText(new string('a', 253)));
+
+        XElement headerFooter = GetSheetPart(bytes).Root!.Element(MainNamespace + "headerFooter")!;
+
+        Assert.That(headerFooter.Element(MainNamespace + "oddHeader")!.Value, Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void Render_Margins_ShouldWriteValuesAndClampHeaderFooterDistance() {
+        byte[] bytes = Export(sheet => {
+            sheet.PageSettings.TopMargin = 0.1;
+            sheet.PageSettings.BottomMargin = 0;
+            sheet.PageSettings.LeftMargin = 1;
+            sheet.PageSettings.RightMargin = 2;
+            sheet.PageSettings.IsHorizontallyCentered = true;
+            sheet.PageSettings.Header.Left.AddText("h");
+            sheet.PageSettings.Footer.Left.AddText("f");
+        });
+
+        using XLWorkbook workbook = Load(bytes);
+        IXLPageSetup pageSetup = workbook.Worksheet(1).PageSetup;
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(
+                (pageSetup.Margins.Top, pageSetup.Margins.Bottom, pageSetup.Margins.Left, pageSetup.Margins.Right),
+                Is.EqualTo((0.1, 0d, 1d, 2d))
+            );
+            Assert.That((pageSetup.Margins.Header, pageSetup.Margins.Footer), Is.EqualTo((0.1, 0d)));
+            Assert.That(pageSetup.CenterHorizontally, Is.True);
+        }
+    }
+
+    [Test]
+    public void Render_HeaderTooLongWithoutDocument_ShouldThrowInvalidOperationException() {
+        SheetDefinition sheet = new SpreadsheetDocument(new ExcelRenderer()).CreateSheet();
+        sheet.PageSettings.Header.Left.AddText(new string('a', 254));
+        SheetLayout layout = new(sheet);
+
+        Assert.That(() => new ExcelRenderer().Render([layout]), Throws.TypeOf<InvalidOperationException>());
+    }
 }

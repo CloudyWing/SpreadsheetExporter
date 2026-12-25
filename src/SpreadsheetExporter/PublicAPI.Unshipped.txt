@@ -108,3 +108,31 @@ CloudyWing.SpreadsheetExporter.CellImage.RenderedHeight.get -> int
 CloudyWing.SpreadsheetExporter.CellImage.OriginalWidth.get -> int
 CloudyWing.SpreadsheetExporter.CellImage.Format.get -> CloudyWing.SpreadsheetExporter.CellImageFormat
 CloudyWing.SpreadsheetExporter.CellImage.Content.get -> System.ReadOnlyMemory<byte>
+const CloudyWing.SpreadsheetExporter.LayoutDiagnosticCodes.HeaderFooterTooLong = "SE-LAYOUT-011" -> string!
+CloudyWing.SpreadsheetExporter.HeaderFooterSection
+CloudyWing.SpreadsheetExporter.PageHeaderFooter
+CloudyWing.SpreadsheetExporter.PageHeaderFooter.Left.get -> CloudyWing.SpreadsheetExporter.HeaderFooterSection!
+CloudyWing.SpreadsheetExporter.PageHeaderFooter.Center.get -> CloudyWing.SpreadsheetExporter.HeaderFooterSection!
+CloudyWing.SpreadsheetExporter.PageHeaderFooter.Right.get -> CloudyWing.SpreadsheetExporter.HeaderFooterSection!
+CloudyWing.SpreadsheetExporter.HeaderFooterSection.FormatCode.get -> string!
+CloudyWing.SpreadsheetExporter.PageHeaderFooter.FormatCode.get -> string!
+CloudyWing.SpreadsheetExporter.RendererCapabilities.SupportsPageMargins.get -> bool
+CloudyWing.SpreadsheetExporter.RendererCapabilities.SupportsHeaderFooter.get -> bool
+CloudyWing.SpreadsheetExporter.RendererCapabilities.SupportsHeaderFooter.init -> void
+CloudyWing.SpreadsheetExporter.RendererCapabilities.SupportsPageMargins.init -> void
+CloudyWing.SpreadsheetExporter.PageSettings.Footer.get -> CloudyWing.SpreadsheetExporter.PageHeaderFooter!
+CloudyWing.SpreadsheetExporter.PageSettings.Header.get -> CloudyWing.SpreadsheetExporter.PageHeaderFooter!
+CloudyWing.SpreadsheetExporter.PageSettings.TopMargin.set -> void
+CloudyWing.SpreadsheetExporter.PageSettings.BottomMargin.get -> double?
+CloudyWing.SpreadsheetExporter.PageSettings.BottomMargin.set -> void
+CloudyWing.SpreadsheetExporter.PageSettings.TopMargin.get -> double?
+CloudyWing.SpreadsheetExporter.PageSettings.LeftMargin.get -> double?
+CloudyWing.SpreadsheetExporter.PageSettings.LeftMargin.set -> void
+CloudyWing.SpreadsheetExporter.PageSettings.RightMargin.get -> double?
+CloudyWing.SpreadsheetExporter.PageSettings.IsHorizontallyCentered.get -> bool
+CloudyWing.SpreadsheetExporter.PageSettings.IsHorizontallyCentered.set -> void
+CloudyWing.SpreadsheetExporter.PageSettings.RightMargin.set -> void
+CloudyWing.SpreadsheetExporter.HeaderFooterSection.AddText(string! text) -> CloudyWing.SpreadsheetExporter.HeaderFooterSection!
+CloudyWing.SpreadsheetExporter.HeaderFooterSection.AddTotalPages() -> CloudyWing.SpreadsheetExporter.HeaderFooterSection!
+CloudyWing.SpreadsheetExporter.HeaderFooterSection.AddPageNumber() -> CloudyWing.SpreadsheetExporter.HeaderFooterSection!
+CloudyWing.SpreadsheetExporter.HeaderFooterSection.Clear() -> CloudyWing.SpreadsheetExporter.HeaderFooterSection!

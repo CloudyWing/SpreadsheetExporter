@@ -18,6 +18,9 @@ public class ExcelRenderer : ISpreadsheetRendererWithCapabilities, ISpreadsheetS
     private const int MaxListFormulaLength = 255;
     private const string ClosedXmlDefaultFontName = "Calibri";
     private const int ClosedXmlDefaultFontSize = 11;
+    private const int MaxHeaderFooterLength = 255;
+    // 單位為英吋，容納一行文字
+    private const double HeaderFooterDistance = 0.3;
     private static readonly RendererCapabilities excelCapabilities = new() {
         SupportsStyles = true,
         SupportsMergedCells = true,
@@ -31,7 +34,9 @@ public class ExcelRenderer : ISpreadsheetRendererWithCapabilities, ISpreadsheetS
         SupportsPageSettings = true,
         SupportsCellBorderSides = true,
         SupportsRowOutlines = true,
-        SupportsImages = true
+        SupportsImages = true,
+        SupportsHeaderFooter = true,
+        SupportsPageMargins = true
     };
     private readonly ExcelRendererOptions options;
 
@@ -529,6 +534,72 @@ public class ExcelRenderer : ISpreadsheetRendererWithCapabilities, ISpreadsheetS
 
         if (settings.FitToPagesWide is int pagesWide) {
             worksheet.PageSetup.FitToPages(pagesWide, 0);
+        }
+
+        SetPageMargins(worksheet, settings);
+        SetHeaderFooter(worksheet, settings);
+    }
+
+    private static void SetPageMargins(IXLWorksheet worksheet, PageSettings settings) {
+        IXLMargins margins = worksheet.PageSetup.Margins;
+        if (settings.TopMargin is double top) {
+            margins.Top = top;
+        }
+
+        if (settings.BottomMargin is double bottom) {
+            margins.Bottom = bottom;
+        }
+
+        if (settings.LeftMargin is double left) {
+            margins.Left = left;
+        }
+
+        if (settings.RightMargin is double right) {
+            margins.Right = right;
+        }
+
+        if (settings.IsHorizontallyCentered) {
+            worksheet.PageSetup.CenterHorizontally = true;
+        }
+    }
+
+    private static void SetHeaderFooter(IXLWorksheet worksheet, PageSettings settings) {
+        IXLMargins margins = worksheet.PageSetup.Margins;
+
+        // ClosedXML 預設的頁尾距離大於下邊界，頁尾會蓋住最後幾列資料，因此一併調整
+        if (AddHeaderFooter(worksheet.PageSetup.Header, settings.Header, nameof(PageSettings.Header))) {
+            margins.Header = Math.Min(HeaderFooterDistance, margins.Top);
+        }
+
+        if (AddHeaderFooter(worksheet.PageSetup.Footer, settings.Footer, nameof(PageSettings.Footer))) {
+            margins.Footer = Math.Min(HeaderFooterDistance, margins.Bottom);
+        }
+    }
+
+    private static bool AddHeaderFooter(IXLHeaderFooter target, PageHeaderFooter source, string name) {
+        int length = source.FormatCode.Length;
+        if (length == 0) {
+            return false;
+        }
+
+        // 經 SpreadsheetDocument 匯出時已由版面診斷擋下，只有直接呼叫 renderer 時會發生
+        if (length > MaxHeaderFooterLength) {
+            throw new InvalidOperationException(
+                $"The page {name.ToLowerInvariant()} is {length} characters long, "
+                + $"which exceeds the limit of {MaxHeaderFooterLength}."
+            );
+        }
+
+        AddSection(target.Left, source.Left);
+        AddSection(target.Center, source.Center);
+        AddSection(target.Right, source.Right);
+        return true;
+    }
+
+    private static void AddSection(IXLHFItem target, HeaderFooterSection source) {
+        string formatCode = source.FormatCode;
+        if (formatCode.Length > 0) {
+            target.AddText(formatCode);
         }
     }
 

@@ -238,8 +238,98 @@
               "type": "null"
             }
           ]
+        },
+        "TopMargin": {
+          "$ref": "#/$defs/margin"
+        },
+        "BottomMargin": {
+          "$ref": "#/$defs/margin"
+        },
+        "LeftMargin": {
+          "$ref": "#/$defs/margin"
+        },
+        "RightMargin": {
+          "$ref": "#/$defs/margin"
+        },
+        "IsHorizontallyCentered": {
+          "$ref": "#/$defs/booleanLike"
+        },
+        "Header": {
+          "$ref": "#/$defs/headerFooter"
+        },
+        "Footer": {
+          "$ref": "#/$defs/headerFooter"
         }
       }
+    },
+    "margin": {
+      "oneOf": [
+        {
+          "type": "number",
+          "minimum": 0
+        },
+        {
+          "type": "string",
+          "pattern": "^(?!\\s*-)"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "headerFooter": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "Left": {
+              "$ref": "#/$defs/headerFooterSection"
+            },
+            "Center": {
+              "$ref": "#/$defs/headerFooterSection"
+            },
+            "Right": {
+              "$ref": "#/$defs/headerFooterSection"
+            }
+          }
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "headerFooterSection": {
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "Field"
+                ],
+                "properties": {
+                  "Field": {
+                    "type": "string",
+                    "pattern": "^(?:[Pp][Aa][Gg][Ee][Nn][Uu][Mm][Bb][Ee][Rr]|[Tt][Oo][Tt][Aa][Ll][Pp][Aa][Gg][Ee][Ss])$"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "sheetTemplates": {
       "type": "array",

@@ -100,6 +100,33 @@ internal static class RendererCapabilityValidator {
             );
         }
 
+        PageSettings pageSettings = layout.PageSettings;
+        if (pageSettings.Header.FormatCode.Length > 0 || pageSettings.Footer.FormatCode.Length > 0) {
+            AddUnsupportedDiagnostic(
+                diagnostics,
+                reportedCapabilities,
+                capabilities.SupportsHeaderFooter,
+                nameof(RendererCapabilities.SupportsHeaderFooter),
+                "Renderer capability 'SupportsHeaderFooter' is disabled, "
+                + $"but sheet '{layout.SheetName}' uses a page header or footer.",
+                null,
+                sheetSource
+            );
+        }
+
+        if (UsesPageMargins(pageSettings)) {
+            AddUnsupportedDiagnostic(
+                diagnostics,
+                reportedCapabilities,
+                capabilities.SupportsPageMargins,
+                nameof(RendererCapabilities.SupportsPageMargins),
+                "Renderer capability 'SupportsPageMargins' is disabled, "
+                + $"but sheet '{layout.SheetName}' uses page margins or horizontal centering.",
+                null,
+                sheetSource
+            );
+        }
+
         if (layout.IsAutoFilterEnabled) {
             AddUnsupportedDiagnostic(
                 diagnostics,
@@ -271,6 +298,14 @@ internal static class RendererCapabilityValidator {
             range,
             source
         ));
+    }
+
+    private static bool UsesPageMargins(PageSettings settings) {
+        return settings.TopMargin.HasValue
+            || settings.BottomMargin.HasValue
+            || settings.LeftMargin.HasValue
+            || settings.RightMargin.HasValue
+            || settings.IsHorizontallyCentered;
     }
 
     private static bool UsesCellBorderSides(CellStyle style) {

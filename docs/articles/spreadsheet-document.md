@@ -127,6 +127,7 @@ try {
 - 手動分頁數量是否超過工作表上限 1024（`SE-LAYOUT-008`）。
 - `AnchorHyperlink` 指定的錨點是否存在，且所在位置是否有效（`SE-LAYOUT-009`）。所在工作表名稱空白，或欄、列座標超出工作表範圍時視為位置無效。每個使用該連結的儲存格各回報一筆。
 - 錨點名稱是否重複（`SE-LAYOUT-010`），比對時區分大小寫，第一個宣告之後的每個宣告各回報一筆。
+- 頁首或頁尾是否超過 255 字（`SE-LAYOUT-011`），見 [頁首與頁尾](sheet-definition.md#頁首與頁尾)。
 
 診斷代碼定義於 `LayoutDiagnosticCodes`：
 
@@ -142,13 +143,14 @@ try {
 | `SE-LAYOUT-008` | `TooManyPageBreaks` | 手動分頁數量超過工作表上限 1024，匯出時一律拋出例外 |
 | `SE-LAYOUT-009` | `AnchorNotFound` | 錨點連結指定的錨點不存在或所在位置無效，匯出時一律拋出例外 |
 | `SE-LAYOUT-010` | `DuplicateAnchor` | 錨點名稱重複（區分大小寫），匯出時一律拋出例外 |
+| `SE-LAYOUT-011` | `HeaderFooterTooLong` | 頁首或頁尾超過 255 字，匯出時一律拋出例外 |
 | `SE-RENDERER-001` | `UnsupportedRendererCapability` | renderer 不支援文件使用的功能，由 `GetRendererCapabilityDiagnostics()` 回報 |
 
 `CreateSheet` 只會在建立時避開重複名稱；透過 `SheetName` 或 `SetSheetName` 改名時不會檢查，以便依任意順序調換名稱，請在匯出前以診斷 API 確認。
 
 檢查超連結目標時會呼叫儲存格的超連結 generator。匯出時每個儲存格呼叫一次，`Export(ExportOptions)` 啟用 `ValidateLayout` 時另加一次，`GetLayoutDiagnostics()` 呼叫兩次。generator 須無副作用且每次回傳相同結果。未呼叫診斷 API 就直接 `Export()` 時，指向不存在工作表的連結仍會寫入檔案。
 
-`Export()` 不會自動呼叫 `ValidateLayout()`，只檢查匯出時一律拋出例外的項目（`SE-LAYOUT-008` 至 `SE-LAYOUT-010`）。需要 render 前驗證時，由呼叫端明確呼叫診斷 API，或改用 `Export(ExportOptions)`：
+`Export()` 不會自動呼叫 `ValidateLayout()`，只檢查匯出時一律拋出例外的項目（`SE-LAYOUT-008` 至 `SE-LAYOUT-011`）。需要 render 前驗證時，由呼叫端明確呼叫診斷 API，或改用 `Export(ExportOptions)`：
 
 ```csharp
 byte[] bytes = document.Export(new ExportOptions {
@@ -162,11 +164,11 @@ byte[] bytes = document.Export(new ExportOptions {
 | `ValidateLayout` | `false` | render 前檢查 `GetLayoutDiagnostics()` 的診斷 |
 | `ValidateCapabilities` | `false` | render 前檢查 `GetRendererCapabilityDiagnostics()` 的診斷 |
 
-發現診斷時拋出 `SpreadsheetLayoutException`，`Diagnostics` 會同時包含版面與 renderer 能力的診斷，且不會呼叫 renderer。啟用驗證時每個 template 的 `GetLayout()` 只計算一次，驗證與 render 共用同一份結果。`ExportOptions.Default` 不做選用的驗證，與 `Export()` 相同，`SE-LAYOUT-008` 至 `SE-LAYOUT-010` 仍會檢查，見下方說明。`Export(Stream)` 與非同步匯出不提供此選項，需要時請先呼叫 `ValidateLayout()`。
+發現診斷時拋出 `SpreadsheetLayoutException`，`Diagnostics` 會同時包含版面與 renderer 能力的診斷，且不會呼叫 renderer。啟用驗證時每個 template 的 `GetLayout()` 只計算一次，驗證與 render 共用同一份結果。`ExportOptions.Default` 不做選用的驗證，與 `Export()` 相同，`SE-LAYOUT-008` 至 `SE-LAYOUT-011` 仍會檢查，見下方說明。`Export(Stream)` 與非同步匯出不提供此選項，需要時請先呼叫 `ValidateLayout()`。
 
 手動分頁數量超過工作表上限（`SE-LAYOUT-008`）時，不論是否啟用驗證，所有匯出方法都會在呼叫 renderer 前拋出 `SpreadsheetLayoutException`，不寫入 stream，也不建立檔案。Excel 會把超過上限的檔案判定為損毀，修復後移除全部手動分頁。
 
-錨點不存在或所在位置無效（`SE-LAYOUT-009`）或名稱重複（`SE-LAYOUT-010`）時同樣一律拋出 `SpreadsheetLayoutException`，不呼叫 renderer。
+錨點不存在或所在位置無效（`SE-LAYOUT-009`）、名稱重複（`SE-LAYOUT-010`）或頁首頁尾超過上限（`SE-LAYOUT-011`）時同樣一律拋出 `SpreadsheetLayoutException`，不呼叫 renderer。
 
 ## 匯出
 
@@ -329,10 +331,35 @@ JSON Schema 可參考 [`spreadsheet-exporter.schema.json`](../schemas/spreadshee
 | `ColumnWidths` | `object` / `array` | 欄寬設定，可用索引物件或 `{ Index, Width }` 陣列 |
 | `IsRepeatHeaderRowsEnabled` | `boolean` | 啟用重複標題列；未提供 `RepeatHeaderRows` 時，範圍由第一個表格 template 的標題列判定 |
 | `RepeatHeaderRows` | `object` | 重複標題列的範圍，需同時提供 `Row` 與 `RowSpan`（零基列索引與列數）；未提供 `IsRepeatHeaderRowsEnabled` 時同時啟用重複標題列，`IsRepeatHeaderRowsEnabled` 為 `false` 時維持停用 |
-| `PageSettings` | `object` | 列印設定，支援 `PageOrientation`、`PaperSize` 與 `FitToPagesWide` |
+| `PageSettings` | `object` | 列印設定，支援 `PageOrientation`、`PaperSize`、`FitToPagesWide`、邊界、水平置中與頁首頁尾 |
 | `Metadata` | `object` | 附加自訂資料，供 renderer 或擴充邏輯讀取 |
 | `Styles` | `object` | 工作表層級 named styles，供 template 以 style name 引用 |
 | `Templates` | `array` | 工作表上的 template 定義，每個 template 可設定 `StartsOnNewPage` |
+
+`PageSettings` 的邊界與頁首頁尾寫法如下。各欄位的語意與限制見 [頁面設定](sheet-definition.md#頁面設定)：
+
+```json
+[
+  {
+    "PageSettings": {
+      "TopMargin": 1,
+      "BottomMargin": 0.75,
+      "LeftMargin": 0.5,
+      "RightMargin": 0.5,
+      "IsHorizontallyCentered": true,
+      "Header": { "Left": "A&B 公司" },
+      "Footer": {
+        "Center": ["第 ", { "Field": "PageNumber" }, " 頁，共 ", { "Field": "TotalPages" }, " 頁"]
+      }
+    },
+    "Templates": []
+  }
+]
+```
+
+- `TopMargin`、`BottomMargin`、`LeftMargin`、`RightMargin` 為數字或 `null`。
+- `Header` 與 `Footer` 為物件或 `null`，區段為 `Left`、`Center`、`Right`。
+- 區段值為字串、陣列或 `null`。陣列元素為字串，或 `Field` 為 `PageNumber` 或 `TotalPages` 的物件。
 
 `FreezePanes` 範例：
 
@@ -898,6 +925,8 @@ if (renderer is ISpreadsheetRendererWithCapabilities capableRenderer) {
 | `SupportsCellBorderSides` | 任一儲存格設定了單邊框線或 `BorderColor` |
 | `SupportsRowOutlines` | 任一列設定了大於 0 的分組層級 |
 | `SupportsImages` | 任一儲存格設定了 `ImageGenerator` |
+| `SupportsHeaderFooter` | 任一工作表設定了頁首或頁尾 |
+| `SupportsPageMargins` | 任一工作表設定了邊界或水平置中 |
 
 ```csharp
 IReadOnlyList<LayoutDiagnostic> diagnostics = document.GetRendererCapabilityDiagnostics();
