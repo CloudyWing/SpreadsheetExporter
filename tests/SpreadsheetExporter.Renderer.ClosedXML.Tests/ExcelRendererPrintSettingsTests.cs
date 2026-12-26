@@ -371,6 +371,147 @@ internal sealed class ExcelRendererPrintSettingsTests {
         }
     }
 
+    [TestCase(0, 0, 3, 10, "$A$1:$C$10")]
+    [TestCase(1, 1, 1, 1, "$B$2:$B$2")]
+    [TestCase(16383, 1048575, 1, 1, "$XFD$1048576:$XFD$1048576")]
+    [TestCase(0, 0, 4, 1048576, "$A$1:$D$1048576")]
+    [TestCase(0, 0, 16384, 5, "$A$1:$XFD$5")]
+    public void Render_PrintArea_ShouldWriteDefinedName(
+        int column, int row, int columnSpan, int rowSpan, string expected
+    ) {
+        byte[] bytes = Export(sheet => sheet.SetPrintArea(new CellRange(column, row, columnSpan, rowSpan)));
+
+        Assert.That(GetPrintAreas(bytes).Single().Value, Is.EqualTo($"Sheet1!{expected}"));
+    }
+
+    [Test]
+    public void Render_PrintAreaNotSet_ShouldNotWriteDefinedName() {
+        byte[] bytes = Export(_ => { });
+
+        Assert.That(GetPrintAreas(bytes), Is.Empty);
+    }
+
+    [Test]
+    public void Render_PrintAreaOnTwoSheets_ShouldScopeEachDefinedNameToItsSheet() {
+        byte[] bytes = ExportDocument(document => {
+            document.CreateSheet("First").AddTemplate(CreateGrid(2)).SetPrintArea(new CellRange(0, 0, 1, 1));
+            document.CreateSheet("Second").AddTemplate(CreateGrid(2)).SetPrintArea(new CellRange(0, 0, 2, 2));
+        });
+
+        Assert.That(
+            GetPrintAreas(bytes).Select(x => (x.Attribute("localSheetId")?.Value, x.Value)),
+            Is.EquivalentTo(new[] { ("0", "First!$A$1:$A$1"), ("1", "Second!$A$1:$B$2") })
+        );
+    }
+
+    [Test]
+    public void Render_PrintAreaOnSheetNameWithSpaceAndApostrophe_ShouldEscapeSheetName() {
+        byte[] bytes = ExportDocument(document => {
+            document.CreateSheet("W B'S").AddTemplate(CreateGrid(2)).SetPrintArea(new CellRange(0, 0, 3, 10));
+        });
+
+        Assert.That(GetPrintAreas(bytes).Single().Value, Is.EqualTo("'W B''S'!$A$1:$C$10"));
+    }
+
+    [Test]
+    public void Render_PrintAreaWithOtherPrintSettings_ShouldKeepEverySetting() {
+        byte[] bytes = ExportDocument(document => {
+            SheetDefinition sheet = document.CreateSheet("Sheet1");
+            sheet.AddTemplate(CreateRecordSet()).AddTemplate(CreateGrid(2), true);
+            sheet.SetRepeatHeaderRows(new RowRange(0, 1))
+                .SetAutoFilterRange(new CellRange(0, 0, 2, 3))
+                .SetPrintArea(new CellRange(0, 1, 2, 4))
+                .ConfigurePageSettings(x => x.FitToPagesWide = 1);
+        });
+
+        using XLWorkbook workbook = Load(bytes);
+        IXLWorksheet worksheet = workbook.Worksheet(1);
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(GetPrintAreas(bytes).Single().Value, Is.EqualTo("Sheet1!$A$2:$B$5"));
+            Assert.That(worksheet.PageSetup.FirstRowToRepeatAtTop, Is.EqualTo(1));
+            Assert.That(worksheet.PageSetup.LastRowToRepeatAtTop, Is.EqualTo(1));
+            Assert.That(worksheet.PageSetup.PagesWide, Is.EqualTo(1));
+            Assert.That(worksheet.PageSetup.RowBreaks, Is.EqualTo(new[] { 3 }));
+            Assert.That(worksheet.AutoFilter.Range.RangeAddress.ToString(), Is.EqualTo("A1:B3"));
+        }
+    }
+
+    [TestCase(16383, 0, 2, 1)]
+    [TestCase(0, 1048575, 1, 2)]
+    [TestCase(-1, 0, 1, 1)]
+    [TestCase(0, -1, 1, 1)]
+    [TestCase(0, 0, 0, 1)]
+    [TestCase(0, 0, 1, 0)]
+    public void Render_PrintAreaInvalidRange_ShouldSkipPrintAreaAndKeepOtherSettings(
+        int column, int row, int columnSpan, int rowSpan
+    ) {
+        SpreadsheetDocument document = new(new ExcelRenderer());
+        document.CreateSheet("Sheet1")
+            .AddTemplate(CreateRecordSet())
+            .SetRepeatHeaderRows(new RowRange(0, 1))
+            .SetPrintArea(new CellRange(column, row, columnSpan, rowSpan));
+
+        byte[]? bytes = null;
+        Assert.DoesNotThrow(() => bytes = document.Export());
+
+        using XLWorkbook workbook = Load(bytes!);
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(GetPrintAreas(bytes!), Is.Empty);
+            Assert.That(GetPrintTitles(bytes!), Has.Count.EqualTo(1));
+            Assert.That(workbook.Worksheets, Has.Count.EqualTo(1));
+        }
+    }
+
+    [Test]
+    public void Render_PrintAreaFromJson_ShouldMatchCodeConfiguration() {
+        SpreadsheetManager.SetRenderer(static () => new ExcelRenderer());
+        string json = """
+            [
+              {
+                "SheetName": "Sheet1",
+                "PrintArea": { "Row": 1, "Column": 0, "RowSpan": 3, "ColumnSpan": 2 },
+                "Templates": [ { "Type": "Grid", "Rows": [ { "Cells": [ { "Value": "Title" } ] } ] } ]
+              }
+            ]
+            """;
+
+        byte[] fromJson = SpreadsheetDocument.FromJson(json).Export();
+        byte[] fromCode = Export(sheet => sheet.SetPrintArea(new CellRange(0, 1, 2, 3)));
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(GetPrintAreas(fromJson).Single().Value, Is.EqualTo("Sheet1!$A$2:$B$4"));
+            Assert.That(GetPrintAreas(fromJson).Single().Value, Is.EqualTo(GetPrintAreas(fromCode).Single().Value));
+        }
+    }
+
+    [Test]
+    public void Export_PrintAreaWithAnchorHyperlink_ShouldWriteBoth() {
+        byte[] bytes = ExportDocument(document => {
+            document.CreateSheet("Main")
+                .AddTemplate(new SingleCellTemplate(new Cell {
+                    ValueGenerator = (_, _) => "go",
+                    HyperlinkGenerator = (_, _) => new AnchorHyperlink("target")
+                }))
+                .SetPrintArea(new CellRange(0, 0, 1, 1));
+            document.CreateSheet("Other")
+                .AddTemplate(new SingleCellTemplate(new Cell { AnchorName = "target", ValueGenerator = (_, _) => "here" }));
+        });
+
+        using XLWorkbook workbook = Load(bytes);
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(GetPrintAreas(bytes).Single().Value, Is.EqualTo("Main!$A$1:$A$1"));
+            Assert.That(workbook.Worksheet("Main").Cell("A1").GetHyperlink().InternalAddress, Does.EndWith("!A1"));
+        }
+    }
+
+    private static List<XElement> GetPrintAreas(byte[] bytes) {
+        return [.. GetSheetPart(bytes, "xl/workbook.xml").Descendants(MainNamespace + "definedName")
+            .Where(x => x.Attribute("name")?.Value == "_xlnm.Print_Area")];
+    }
+
     private static XElement? GetRowBreaks(byte[] bytes) {
         return GetSheetPart(bytes).Root!.Element(MainNamespace + "rowBreaks");
     }
@@ -514,5 +655,13 @@ internal sealed class ExcelRendererPrintSettingsTests {
         SheetLayout layout = new(sheet);
 
         Assert.That(() => new ExcelRenderer().Render([layout]), Throws.TypeOf<InvalidOperationException>());
+    }
+
+    private sealed class SingleCellTemplate(Cell cell) : ISheetTemplate {
+        public int ColumnSpan => 1;
+
+        public int RowSpan => 1;
+
+        public TemplateLayout GetLayout() => new([cell], 1, new Dictionary<int, double?>());
     }
 }

@@ -138,6 +138,7 @@ try {
 - 活頁簿內超連結的目標工作表是否存在於同一份文件（`SE-LAYOUT-007`），比對時不分大小寫。同一張來源工作表對同一個不存在的目標只回報一次。
 - 自動篩選的指定範圍是否有效（`SE-LAYOUT-001`），超出工作表上限 1,048,576 列或 16,384 欄的範圍也視為無效。
 - 重複標題列的指定範圍是否有效（`SE-LAYOUT-001`），超出工作表上限 1,048,576 列的範圍也視為無效。
+- 列印範圍是否有效（`SE-LAYOUT-001`），超出工作表上限 1,048,576 列或 16,384 欄的範圍也視為無效。
 - 手動分頁數量是否超過工作表上限 1024（`SE-LAYOUT-008`）。
 - `AnchorHyperlink` 指定的錨點是否存在，且所在位置是否有效（`SE-LAYOUT-009`）。所在工作表名稱空白，或欄、列座標超出工作表範圍時視為位置無效。每個使用該連結的儲存格各回報一筆。
 - 錨點名稱是否重複（`SE-LAYOUT-010`），比對時區分大小寫，第一個宣告之後的每個宣告各回報一筆。
@@ -147,7 +148,7 @@ try {
 
 | 代碼 | 常數 | 說明 |
 | --- | --- | --- |
-| `SE-LAYOUT-001` | `InvalidCellRange` | 儲存格 range、自動篩選範圍或重複標題列範圍的座標或大小無效 |
+| `SE-LAYOUT-001` | `InvalidCellRange` | 儲存格 range、自動篩選範圍、重複標題列範圍或列印範圍的座標或大小無效 |
 | `SE-LAYOUT-002` | `OverlappingCellRange` | 儲存格 range 重疊 |
 | `SE-LAYOUT-003` | `ValueAndFormulaConflict` | 同時定義 value 與 formula |
 | `SE-LAYOUT-004` | `InvalidDimension` | 欄寬或列高無效 |
@@ -345,6 +346,7 @@ JSON Schema 可參考 [`spreadsheet-exporter.schema.json`](../schemas/spreadshee
 | `ColumnWidths` | `object` / `array` | 欄寬設定，可用索引物件或 `{ Index, Width }` 陣列 |
 | `IsRepeatHeaderRowsEnabled` | `boolean` | 啟用重複標題列；未提供 `RepeatHeaderRows` 時，範圍由第一個表格 template 的標題列判定 |
 | `RepeatHeaderRows` | `object` | 重複標題列的範圍，需同時提供 `Row` 與 `RowSpan`（零基列索引與列數）；未提供 `IsRepeatHeaderRowsEnabled` 時同時啟用重複標題列，`IsRepeatHeaderRowsEnabled` 為 `false` 時維持停用 |
+| `PrintArea` | `object` | 列印範圍，需同時提供 `Row`、`Column`、`RowSpan` 與 `ColumnSpan`（零基索引與列數、欄數） |
 | `PageSettings` | `object` | 列印設定，支援 `PageOrientation`、`PaperSize`、`FitToPagesWide`、邊界、水平置中與頁首頁尾 |
 | `Metadata` | `object` | 附加自訂資料，供 renderer 或擴充邏輯讀取 |
 | `Styles` | `object` | 工作表層級 named styles，供 template 以 style name 引用 |
@@ -406,7 +408,7 @@ JSON Schema 可參考 [`spreadsheet-exporter.schema.json`](../schemas/spreadshee
 }
 ```
 
-列印設定範例。`IsRepeatHeaderRowsEnabled` 與 `RepeatHeaderRows` 的語意見 [重複標題列](sheet-definition.md#重複標題列)。`StartsOnNewPage` 讓該 template 從新的一頁開始，語意見 [手動分頁](sheet-definition.md#手動分頁)：
+列印設定範例。`IsRepeatHeaderRowsEnabled` 與 `RepeatHeaderRows` 的語意見 [重複標題列](sheet-definition.md#重複標題列)。`PrintArea` 的語意見 [列印範圍](sheet-definition.md#列印範圍)。`StartsOnNewPage` 讓該 template 從新的一頁開始，語意見 [手動分頁](sheet-definition.md#手動分頁)：
 
 ```json
 [
@@ -417,6 +419,7 @@ JSON Schema 可參考 [`spreadsheet-exporter.schema.json`](../schemas/spreadshee
       "FitToPagesWide": 1
     },
     "RepeatHeaderRows": { "Row": 1, "RowSpan": 1 },
+    "PrintArea": { "Row": 0, "Column": 0, "RowSpan": 3, "ColumnSpan": 1 },
     "Templates": [
       {
         "Type": "Grid",
@@ -780,7 +783,7 @@ template 使用 `StyleName`、`HeaderStyleName` 或 `FieldStyleName` 引用時�
 
 - 需要以程式碼動態計算的 generator 邏輯。
 - 自訂 template 型別，除非先自行註冊對應的 JSON parser。
-- 指定自動篩選範圍（`SheetDefinition.AutoFilterRange`）。`IsAutoFilterEnabled` 為 `true` 時，範圍依 [SheetDefinition](sheet-definition.md) 的自動篩選判定順序決定。
+- 指定自動篩選範圍（`SheetDefinition.AutoFilterRange`）。`IsAutoFilterEnabled` 為 `true` 時，範圍依 [SheetDefinition](sheet-definition.md) 的自動篩選判定順序決定。列印範圍可用 `PrintArea` 指定。
 - `RecordSet` 欄位的 `Width`。欄寬請改用工作表層級的 `ColumnWidths`。
 - 儲存格圖片（`Cell.ImageGenerator`）。
 - 列分組（`RecordOutlineLevelSelector`）與分組摘要列位置。
@@ -943,6 +946,7 @@ if (renderer is ISpreadsheetRendererWithCapabilities capableRenderer) {
 | `SupportsHeaderFooter` | 任一工作表設定了頁首或頁尾 |
 | `SupportsPageMargins` | 任一工作表設定了邊界或水平置中 |
 | `SupportsDocumentProperties` | 文件屬性有任一非空值 |
+| `SupportsPrintArea` | 任一工作表設定了 `PrintArea` |
 
 ```csharp
 IReadOnlyList<LayoutDiagnostic> diagnostics = document.GetRendererCapabilityDiagnostics();

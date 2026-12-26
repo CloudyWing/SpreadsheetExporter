@@ -68,6 +68,27 @@ internal class SheetLayoutTests {
         });
     }
 
+    [TestCase(1, 2, 3, 4)]
+    [TestCase(-1, 0, 1, 0)]
+    public void Constructor_PrintAreaIsSet_ShouldPassRangeUnchanged(int column, int row, int columnSpan, int rowSpan) {
+        SheetDefinition sheet = new SpreadsheetDocument(new NullRenderer()).CreateSheet("Sheet1");
+        sheet.AddTemplate(CreateTitleGrid()).SetPrintArea(new CellRange(column, row, columnSpan, rowSpan));
+
+        SheetLayout sut = new(sheet);
+
+        Assert.That(sut.PrintArea, Is.EqualTo(new CellRange(column, row, columnSpan, rowSpan)));
+    }
+
+    [Test]
+    public void Constructor_PrintAreaNotSet_ShouldBeNull() {
+        SheetDefinition sheet = new SpreadsheetDocument(new NullRenderer()).CreateSheet("Sheet1");
+        sheet.AddTemplate(CreateTitleGrid()).AddTemplate(CreateRecordSet());
+
+        SheetLayout sut = new(sheet);
+
+        Assert.That(sut.PrintArea, Is.Null);
+    }
+
     [Test]
     public void Constructor_AutoFilterRangeIsSet_ShouldUseConfiguredRange() {
         SheetDefinition sheet = new SpreadsheetDocument(new NullRenderer()).CreateSheet("Sheet1");

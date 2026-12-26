@@ -151,3 +151,9 @@ CloudyWing.SpreadsheetExporter.RendererCapabilities.SupportsDocumentProperties.i
 CloudyWing.SpreadsheetExporter.SpreadsheetDocument.Properties.get -> CloudyWing.SpreadsheetExporter.DocumentProperties!
 CloudyWing.SpreadsheetExporter.SpreadsheetDocument.ConfigureProperties(System.Action<CloudyWing.SpreadsheetExporter.DocumentProperties!>! configure) -> CloudyWing.SpreadsheetExporter.SpreadsheetDocument!
 CloudyWing.SpreadsheetExporter.SheetLayout.DocumentProperties.get -> CloudyWing.SpreadsheetExporter.DocumentProperties?
+CloudyWing.SpreadsheetExporter.RendererCapabilities.SupportsPrintArea.get -> bool
+CloudyWing.SpreadsheetExporter.RendererCapabilities.SupportsPrintArea.init -> void
+CloudyWing.SpreadsheetExporter.SheetDefinition.PrintArea.get -> CloudyWing.SpreadsheetExporter.CellRange?
+CloudyWing.SpreadsheetExporter.SheetDefinition.PrintArea.set -> void
+CloudyWing.SpreadsheetExporter.SheetDefinition.SetPrintArea(CloudyWing.SpreadsheetExporter.CellRange range) -> CloudyWing.SpreadsheetExporter.SheetDefinition!
+CloudyWing.SpreadsheetExporter.SheetLayout.PrintArea.get -> CloudyWing.SpreadsheetExporter.CellRange?

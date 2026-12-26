@@ -415,7 +415,7 @@ internal class SpreadsheetDocumentTests {
         string[] messages = diagnostics.Select(x => x.Message).ToArray();
 
         using (Assert.EnterMultipleScope()) {
-            Assert.That(diagnostics, Has.Count.EqualTo(16));
+            Assert.That(diagnostics, Has.Count.EqualTo(17));
             Assert.That(
                 diagnostics.Select(x => x.Code),
                 Is.All.EqualTo(LayoutDiagnosticCodes.UnsupportedRendererCapability)
@@ -436,6 +436,7 @@ internal class SpreadsheetDocumentTests {
             Assert.That(messages, Has.Some.Contains(nameof(RendererCapabilities.SupportsHeaderFooter)));
             Assert.That(messages, Has.Some.Contains(nameof(RendererCapabilities.SupportsPageMargins)));
             Assert.That(messages, Has.Some.Contains(nameof(RendererCapabilities.SupportsDocumentProperties)));
+            Assert.That(messages, Has.Some.Contains(nameof(RendererCapabilities.SupportsPrintArea)));
         }
     }
 
@@ -509,7 +510,8 @@ internal class SpreadsheetDocumentTests {
             SupportsImages = true,
             SupportsHeaderFooter = true,
             SupportsPageMargins = true,
-            SupportsDocumentProperties = true
+            SupportsDocumentProperties = true,
+            SupportsPrintArea = true
         };
         SpreadsheetDocument sut = CreateDocumentUsingAllCapabilities(new CapabilityRenderer(capabilities));
 
@@ -969,6 +971,196 @@ internal class SpreadsheetDocumentTests {
             Assert.That(diagnostics[0].Code, Is.EqualTo(LayoutDiagnosticCodes.InvalidCellRange));
             Assert.That(diagnostics[0].Source!.Path, Is.EqualTo("Sheets[0].AutoFilterRange"));
         }
+    }
+
+    [TestCase(16383, 0, 2, 1)]
+    [TestCase(0, 1048575, 1, 2)]
+    [TestCase(-1, 0, 1, 1)]
+    [TestCase(0, -1, 1, 1)]
+    [TestCase(0, 0, 0, 1)]
+    [TestCase(0, 0, 1, 0)]
+    public void GetLayoutDiagnostics_WithInvalidPrintArea_ShouldReportInvalidCellRange(
+        int column, int row, int columnSpan, int rowSpan
+    ) {
+        SpreadsheetDocument sut = CreateDocumentWithEmptySheet(new FakeRenderer());
+        sut.GetSheet(0).SetPrintArea(new CellRange(column, row, columnSpan, rowSpan));
+
+        IReadOnlyList<LayoutDiagnostic> diagnostics = sut.GetLayoutDiagnostics();
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(diagnostics, Has.Count.EqualTo(1));
+            Assert.That(diagnostics[0].Code, Is.EqualTo(LayoutDiagnosticCodes.InvalidCellRange));
+            Assert.That(diagnostics[0].Range, Is.EqualTo(new CellRange(column, row, columnSpan, rowSpan)));
+            Assert.That(diagnostics[0].Source?.Path, Is.EqualTo("Sheets[0].PrintArea"));
+            Assert.That(
+                diagnostics[0].Message,
+                Is.EqualTo($"Print area ({column}, {row}, {columnSpan}, {rowSpan}) is invalid.")
+            );
+            Assert.That(
+                () => sut.Export(new ExportOptions { ValidateLayout = true }),
+                Throws.TypeOf<SpreadsheetLayoutException>()
+            );
+        }
+    }
+
+    [Test]
+    public void GetDiagnostics_WithoutPrintArea_ShouldReportNothing() {
+        SpreadsheetDocument sut = CreateDocumentWithEmptySheet(new CapabilityRenderer(new RendererCapabilities()));
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(sut.GetLayoutDiagnostics(), Is.Empty);
+            Assert.That(sut.GetRendererCapabilityDiagnostics(), Is.Empty);
+        }
+    }
+
+    [TestCase(1, 1)]
+    [TestCase(0, 1)]
+    public void GetRendererCapabilityDiagnostics_WithPrintAreaAndOnlyPageSettingsSupport_ShouldReportPrintArea(
+        int columnSpan, int rowSpan
+    ) {
+        SpreadsheetDocument sut = CreateDocumentWithEmptySheet(
+            new CapabilityRenderer(new RendererCapabilities { SupportsPageSettings = true })
+        );
+        sut.GetSheet(0).SetPrintArea(new CellRange(0, 0, columnSpan, rowSpan));
+
+        IReadOnlyList<LayoutDiagnostic> diagnostics = sut.GetRendererCapabilityDiagnostics();
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(diagnostics, Has.Count.EqualTo(1));
+            Assert.That(diagnostics[0].Code, Is.EqualTo(LayoutDiagnosticCodes.UnsupportedRendererCapability));
+            Assert.That(diagnostics[0].Message, Does.Contain(nameof(RendererCapabilities.SupportsPrintArea)));
+            Assert.That(diagnostics[0].Range, Is.Null);
+        }
+    }
+
+    [Test]
+    public void GetRendererCapabilityDiagnostics_WithPrintAreaAndNoPageSettingsSupport_ShouldReportNothing() {
+        SpreadsheetDocument sut = CreateDocumentWithEmptySheet(
+            new CapabilityRenderer(new RendererCapabilities { SupportsPrintArea = true })
+        );
+        sut.GetSheet(0).SetPrintArea(new CellRange(0, 0, 1, 1));
+
+        Assert.That(sut.GetRendererCapabilityDiagnostics(), Is.Empty);
+    }
+
+    [TestCase("""{ "Row": 1, "Column": 2, "RowSpan": 3, "ColumnSpan": 4 }""")]
+    [TestCase("""{ "Row": "1", "Column": "2", "RowSpan": "3", "ColumnSpan": "4" }""")]
+    [TestCase("""{ "row": 1, "COLUMN": 2, "rowSpan": 3, "columnspan": 4, "Extra": true }""")]
+    public void FromJson_WithPrintArea_ShouldPopulateSheetDefinition(string valueJson) {
+        SpreadsheetManager.SetRenderer(() => new FakeRenderer());
+        string json = $$"""[ { "SheetName": "Data", "PrintArea": {{valueJson}}, "Templates": [] } ]""";
+
+        SheetDefinition sheet = SpreadsheetDocument.FromJson(json).GetSheet(0);
+
+        Assert.That(sheet.PrintArea, Is.EqualTo(new CellRange(2, 1, 4, 3)));
+    }
+
+    [TestCase("""[ { "SheetName": "Data", "Templates": [] } ]""")]
+    [TestCase("""[ { "SheetName": "Data", "PrintArea": null, "Templates": [] } ]""")]
+    public void FromJson_WithoutPrintArea_ShouldTreatAsUnset(string json) {
+        SpreadsheetManager.SetRenderer(() => new FakeRenderer());
+
+        SpreadsheetDocument sut = SpreadsheetDocument.FromJson(json);
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(sut.GetSheet(0).PrintArea, Is.Null);
+            Assert.That(sut.GetLayoutDiagnostics(), Is.Empty);
+        }
+    }
+
+    [TestCase("true", JsonDiagnosticCodes.InvalidType, "$[0].PrintArea")]
+    [TestCase("[]", JsonDiagnosticCodes.InvalidType, "$[0].PrintArea")]
+    [TestCase(
+        """{ "Column": 0, "RowSpan": 1, "ColumnSpan": 1 }""",
+        JsonDiagnosticCodes.MissingRequiredProperty, "$[0].PrintArea.Row"
+    )]
+    [TestCase(
+        """{ "Row": 0, "RowSpan": 1, "ColumnSpan": 1 }""",
+        JsonDiagnosticCodes.MissingRequiredProperty, "$[0].PrintArea.Column"
+    )]
+    [TestCase(
+        """{ "Row": 0, "Column": 0, "ColumnSpan": 1 }""",
+        JsonDiagnosticCodes.MissingRequiredProperty, "$[0].PrintArea.RowSpan"
+    )]
+    [TestCase(
+        """{ "Row": 0, "Column": 0, "RowSpan": 1 }""",
+        JsonDiagnosticCodes.MissingRequiredProperty, "$[0].PrintArea.ColumnSpan"
+    )]
+    [TestCase("{}", JsonDiagnosticCodes.MissingRequiredProperty, "$[0].PrintArea.Row")]
+    [TestCase("""{ "Row": "x" }""", JsonDiagnosticCodes.MissingRequiredProperty, "$[0].PrintArea.Column")]
+    [TestCase("""{ "Row": 0, "Column": "x" }""", JsonDiagnosticCodes.MissingRequiredProperty, "$[0].PrintArea.RowSpan")]
+    [TestCase(
+        """{ "Row": "x", "Column": 0, "RowSpan": 1, "ColumnSpan": 1 }""",
+        JsonDiagnosticCodes.InvalidType, "$[0].PrintArea.Row"
+    )]
+    [TestCase(
+        """{ "Row": 0, "Column": true, "RowSpan": 1, "ColumnSpan": 1 }""",
+        JsonDiagnosticCodes.InvalidType, "$[0].PrintArea.Column"
+    )]
+    [TestCase(
+        """{ "Row": 0, "Column": 0, "RowSpan": 1.5, "ColumnSpan": 1 }""",
+        JsonDiagnosticCodes.InvalidType, "$[0].PrintArea.RowSpan"
+    )]
+    [TestCase(
+        """{ "Row": 0, "Column": 0, "RowSpan": 1, "ColumnSpan": 2147483648 }""",
+        JsonDiagnosticCodes.InvalidType, "$[0].PrintArea.ColumnSpan"
+    )]
+    [TestCase(
+        """{ "Row": "x", "Column": "x", "RowSpan": 1, "ColumnSpan": 1 }""",
+        JsonDiagnosticCodes.InvalidType, "$[0].PrintArea.Row"
+    )]
+    [TestCase(
+        """{ "Row": 0, "Column": "x", "RowSpan": "x", "ColumnSpan": 1 }""",
+        JsonDiagnosticCodes.InvalidType, "$[0].PrintArea.Column"
+    )]
+    [TestCase(
+        """{ "Row": 0, "Column": 0, "RowSpan": "x", "ColumnSpan": "x" }""",
+        JsonDiagnosticCodes.InvalidType, "$[0].PrintArea.RowSpan"
+    )]
+    public void FromJson_WithInvalidPrintArea_ShouldThrowPathDiagnostic(
+        string valueJson, string expectedCode, string expectedPath
+    ) {
+        SpreadsheetManager.SetRenderer(() => new FakeRenderer());
+        string json = $$"""[ { "SheetName": "Data", "PrintArea": {{valueJson}}, "Templates": [] } ]""";
+
+        FormatException? exception = Assert.Throws<FormatException>(() => SpreadsheetDocument.FromJson(json));
+
+        Assert.That(exception!.Message, Does.StartWith($"{expectedCode}: {expectedPath} "));
+    }
+
+    [TestCase(-1, 0, 1, 1, "Row", 0)]
+    [TestCase(0, -1, 1, 1, "Column", 0)]
+    [TestCase(0, 0, 0, 1, "RowSpan", 1)]
+    [TestCase(0, 0, 1, 0, "ColumnSpan", 1)]
+    public void FromJson_WithPrintAreaValueBelowMinimum_ShouldThrowInvalidValue(
+        int row, int column, int rowSpan, int columnSpan, string property, int minimum
+    ) {
+        SpreadsheetManager.SetRenderer(() => new FakeRenderer());
+        string json = $$"""
+            [ { "PrintArea": { "Row": {{row}}, "Column": {{column}}, "RowSpan": {{rowSpan}}, "ColumnSpan": {{columnSpan}} } } ]
+            """;
+
+        FormatException? exception = Assert.Throws<FormatException>(() => SpreadsheetDocument.FromJson(json));
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(
+                exception!.Message,
+                Does.StartWith($"{JsonDiagnosticCodes.InvalidValue}: $[0].PrintArea.{property} ")
+            );
+            Assert.That(exception.Message, Does.Contain($"must be greater than or equal to {minimum}."));
+        }
+    }
+
+    [Test]
+    public void FromJson_WithPrintAreaBeyondWorksheetLimit_ShouldReportLayoutDiagnostic() {
+        SpreadsheetManager.SetRenderer(() => new FakeRenderer());
+        string json = """
+            [ { "SheetName": "Data", "PrintArea": { "Row": 0, "Column": 16383, "RowSpan": 1, "ColumnSpan": 2 } } ]
+            """;
+
+        IReadOnlyList<LayoutDiagnostic> diagnostics = SpreadsheetDocument.FromJson(json).GetLayoutDiagnostics();
+
+        Assert.That(diagnostics.Select(x => x.Code), Is.EqualTo(new[] { LayoutDiagnosticCodes.InvalidCellRange }));
     }
 
     [Test]
@@ -2732,6 +2924,7 @@ internal class SpreadsheetDocumentTests {
         sheet.SetFreezePanes(1, 1);
         sheet.SetAutoFilterEnabled();
         sheet.SetPassword("password");
+        sheet.SetPrintArea(new CellRange(0, 0, 2, 1));
         sheet.ConfigurePageSettings(settings => {
             settings.PageOrientation = PageOrientation.Landscape;
             settings.Header.Left.AddText("Header");

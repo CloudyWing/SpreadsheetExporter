@@ -686,6 +686,17 @@ public sealed class SpreadsheetDocument {
             }
         }
 
+        if (sheetElement.TryGetPropertyIgnoreCase(
+            nameof(SheetDefinition.PrintArea), sheetContext, out JsonElement printAreaElement
+        )
+            && printAreaElement.ValueKind != JsonValueKind.Null
+        ) {
+            sheet.PrintArea = ParseCellRange(
+                printAreaElement,
+                sheetContext.Property(nameof(SheetDefinition.PrintArea))
+            );
+        }
+
         if (sheetElement.TryGetPropertyIgnoreCase("ColumnWidths", sheetContext, out JsonElement columnWidthsElement)) {
             PopulateColumnWidths(sheet, columnWidthsElement, sheetContext.Property("ColumnWidths"));
         }
@@ -1041,6 +1052,38 @@ public sealed class SpreadsheetDocument {
         }
 
         return new RowRange(row, rowSpan);
+    }
+
+    private static CellRange ParseCellRange(JsonElement element, JsonParseContext context) {
+        if (element.ValueKind != JsonValueKind.Object) {
+            throw JsonParseExceptionFactory.InvalidType(context, "a JSON object");
+        }
+
+        // 先確認四個欄位都存在，再檢查值，缺欄位的回報優先於值錯誤
+        JsonElement rowElement = GetRequiredProperty(element, nameof(CellRange.Row), context);
+        JsonElement columnElement = GetRequiredProperty(element, nameof(CellRange.Column), context);
+        JsonElement rowSpanElement = GetRequiredProperty(element, nameof(CellRange.RowSpan), context);
+        JsonElement columnSpanElement = GetRequiredProperty(element, nameof(CellRange.ColumnSpan), context);
+
+        int row = GetInt32AtLeast(rowElement, context.Property(nameof(CellRange.Row)), 0);
+        int column = GetInt32AtLeast(columnElement, context.Property(nameof(CellRange.Column)), 0);
+        int rowSpan = GetInt32AtLeast(rowSpanElement, context.Property(nameof(CellRange.RowSpan)), 1);
+        int columnSpan = GetInt32AtLeast(columnSpanElement, context.Property(nameof(CellRange.ColumnSpan)), 1);
+
+        return new CellRange(column, row, columnSpan, rowSpan);
+    }
+
+    private static JsonElement GetRequiredProperty(JsonElement element, string name, JsonParseContext context) {
+        return element.TryGetPropertyIgnoreCase(name, context, out JsonElement property)
+            ? property
+            : throw JsonParseExceptionFactory.MissingRequiredProperty(context.Property(name));
+    }
+
+    private static int GetInt32AtLeast(JsonElement element, JsonParseContext context, int minimum) {
+        int value = element.GetInt32Value(context);
+        return value >= minimum
+            ? value
+            : throw JsonParseExceptionFactory.InvalidValue(context, $"must be greater than or equal to {minimum}.");
     }
 
     private static int? ParseFitToPagesWide(JsonElement element, JsonParseContext context) {

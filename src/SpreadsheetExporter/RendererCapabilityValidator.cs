@@ -128,6 +128,19 @@ internal static class RendererCapabilityValidator {
             );
         }
 
+        if (layout.PrintArea.HasValue) {
+            AddUnsupportedDiagnostic(
+                diagnostics,
+                reportedCapabilities,
+                capabilities.SupportsPrintArea,
+                nameof(RendererCapabilities.SupportsPrintArea),
+                "Renderer capability 'SupportsPrintArea' is disabled, "
+                + $"but sheet '{layout.SheetName}' uses a print area.",
+                null,
+                sheetSource
+            );
+        }
+
         if (layout.IsAutoFilterEnabled) {
             AddUnsupportedDiagnostic(
                 diagnostics,

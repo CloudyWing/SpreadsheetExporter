@@ -121,6 +121,40 @@ sheet.SetRepeatHeaderRows(new RowRange(Row: 2, RowSpan: 1));
 - 每個工作表只有一組重複標題列，每一頁都會重複。
 - 範圍判定只看工作表直接加入的 templates，`MergedTemplate` 內的表格需以 `SetRepeatHeaderRows` 指定。
 
+## 列印範圍
+
+工作表同時放置主表格與僅供查閱的對照表時，可指定只列印主表格：
+
+```csharp
+RecordSetTemplate<Order> orders = new(dataSource);
+orders.Columns
+    .Add("單號", x => x.Id)
+    .Add("客戶", x => x.Customer);
+
+GridTemplate reference = new GridTemplate()
+    .CreateRow()
+    .CreateRow().CreateCell("代碼對照表")
+    .CreateRow().CreateCell("A：一般訂單");
+
+sheet
+    .AddTemplate(orders)
+    .AddTemplate(reference)
+    .SetPrintArea(new CellRange(Column: 0, Row: 0, ColumnSpan: orders.ColumnSpan, RowSpan: orders.RowSpan));
+```
+
+`ColumnSpan` 與 `RowSpan` 依資料來源與欄位計算，因此要在資料來源與欄位都設定完成後才呼叫 `SetPrintArea`。
+
+範圍的 `Column` 與 `Row` 為零基索引，由呼叫端計算。主表格上方還有其他 templates 時，`Row` 是這些 templates 的 `RowSpan` 合計。`PrintArea` 未設定或設為 `null` 時列印整張工作表。列印範圍只影響列印，畫面上的工作表內容完整顯示。
+
+列印範圍可與重複標題列、`FitToPagesWide`、手動分頁及自動篩選並用。位於列印範圍上方的重複標題列仍會印在每一頁，位於範圍下方的標題列不會印出。
+
+指定的範圍無效時，`GetLayoutDiagnostics()` 會回報 `InvalidCellRange`，`ExcelRenderer` 不套用該範圍，列印整張工作表。自訂 renderer 透過 `SheetLayout.PrintArea` 取得範圍，套用前應檢查 `CellRange.IsValid`。
+
+限制如下：
+
+- 每個工作表只有一個列印範圍。
+- 範圍超出實際內容時，可能會多印出空白頁。
+
 ## 手動分頁
 
 `AddTemplate(template, startsOnNewPage: true)` 讓該 template 從新的一頁開始列印：

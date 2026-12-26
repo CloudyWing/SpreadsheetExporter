@@ -118,6 +118,16 @@
             }
           ]
         },
+        "PrintArea": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/cellRange"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "ColumnWidths": {
           "$ref": "#/$defs/columnWidths"
         },
@@ -180,6 +190,30 @@
           "$ref": "#/$defs/integerLike"
         },
         "RowSpan": {
+          "$ref": "#/$defs/integerLike"
+        }
+      }
+    },
+    "cellRange": {
+      "type": "object",
+      "required": [
+        "Row",
+        "Column",
+        "RowSpan",
+        "ColumnSpan"
+      ],
+      "additionalProperties": true,
+      "properties": {
+        "Row": {
+          "$ref": "#/$defs/integerLike"
+        },
+        "Column": {
+          "$ref": "#/$defs/integerLike"
+        },
+        "RowSpan": {
+          "$ref": "#/$defs/integerLike"
+        },
+        "ColumnSpan": {
           "$ref": "#/$defs/integerLike"
         }
       }

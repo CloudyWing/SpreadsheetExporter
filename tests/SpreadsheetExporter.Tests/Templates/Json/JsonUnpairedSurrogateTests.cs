@@ -16,6 +16,10 @@ internal class JsonUnpairedSurrogateTests {
     [TestCase("""{ "Password": "\ud800" }""", "Password")]
     [TestCase("""{ "FreezePanes": { "Row": "\ud800", "Column": 0 } }""", "FreezePanes.Row")]
     [TestCase("""{ "IsAutoFilterEnabled": "\ud800" }""", "IsAutoFilterEnabled")]
+    [TestCase(
+        """{ "PrintArea": { "Row": 0, "Column": "\ud800", "RowSpan": 1, "ColumnSpan": 1 } }""",
+        "PrintArea.Column"
+    )]
     [TestCase("""{ "ColumnWidths": { "0": "\ud800" } }""", "ColumnWidths.0")]
     [TestCase("""{ "ColumnWidths": [ { "Index": 0, "Width": "\udc00" } ] }""", "ColumnWidths[0].Width")]
     [TestCase("""{ "Metadata": { "a": "\ud800" } }""", "Metadata.a")]
@@ -85,6 +89,7 @@ internal class JsonUnpairedSurrogateTests {
     [TestCase("""[ { "Styles": { "\ud800": {} } } ]""", "$[0].Styles")]
     [TestCase("""[ { "FreezePanes": { "\ud800": 1 } } ]""", "$[0].FreezePanes")]
     [TestCase("""[ { "RepeatHeaderRows": { "\ud800": 1 } } ]""", "$[0].RepeatHeaderRows")]
+    [TestCase("""[ { "PrintArea": { "\ud800": 1 } } ]""", "$[0].PrintArea")]
     [TestCase("""[ { "ColumnWidths": [ { "\ud800": 1 } ] } ]""", "$[0].ColumnWidths[0]")]
     [TestCase("""[ { "PageSettings": { "\ud800": 1 } } ]""", "$[0].PageSettings")]
     [TestCase("""[ { "PageSettings": { "Header": { "\ud800": 1 } } } ]""", "$[0].PageSettings.Header")]

@@ -150,7 +150,7 @@ sheet.PageSettings.Footer.Center
 詳細說明：
 
 - [圖片](https://github.com/CloudyWing/SpreadsheetExporter/blob/main/docs/articles/templates.md#圖片)、[超連結](https://github.com/CloudyWing/SpreadsheetExporter/blob/main/docs/articles/templates.md#超連結)、[列分組](https://github.com/CloudyWing/SpreadsheetExporter/blob/main/docs/articles/templates.md#列分組)
-- [頁面設定](https://github.com/CloudyWing/SpreadsheetExporter/blob/main/docs/articles/sheet-definition.md#頁面設定)
+- [頁面設定](https://github.com/CloudyWing/SpreadsheetExporter/blob/main/docs/articles/sheet-definition.md#頁面設定)、[列印範圍](https://github.com/CloudyWing/SpreadsheetExporter/blob/main/docs/articles/sheet-definition.md#列印範圍)
 - [文件層級設定](https://github.com/CloudyWing/SpreadsheetExporter/blob/main/docs/articles/spreadsheet-document.md#文件層級設定)
 - [框線樣式](https://github.com/CloudyWing/SpreadsheetExporter/blob/main/docs/articles/customization.md)
 

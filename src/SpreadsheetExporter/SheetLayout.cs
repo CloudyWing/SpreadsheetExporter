@@ -42,6 +42,7 @@ public class SheetLayout {
         AutoFilterRange = sheet.AutoFilterRange ?? GetDefaultAutoFilterRange(sheet.Templates, templateLayouts);
         RepeatHeaderRows = GetRepeatHeaderRows(sheet, templateLayouts);
         PageBreakRows = GetPageBreakRows(sheet, templateLayouts);
+        PrintArea = sheet.PrintArea;
         Metadata = sheet.Metadata;
         DefaultFont = defaultFont;
     }
@@ -115,6 +116,15 @@ public class SheetLayout {
     /// <see langword="null"/> also when the sheet has no such template, or the template has no header rows.
     /// </value>
     public RowRange? RepeatHeaderRows { get; }
+
+    /// <summary>
+    /// Gets the zero-based range to print.
+    /// </summary>
+    /// <value>
+    /// <see cref="SheetDefinition.PrintArea"/> as configured, or <see langword="null"/> to print the whole sheet.
+    /// An invalid range is passed through, so check <see cref="CellRange.IsValid"/> before applying it.
+    /// </value>
+    public CellRange? PrintArea { get; }
 
     /// <summary>
     /// Gets the outline level of rows keyed by zero-based row index. Empty when no row is grouped.

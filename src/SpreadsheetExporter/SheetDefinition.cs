@@ -110,6 +110,16 @@ public class SheetDefinition {
     public RowRange? RepeatHeaderRows { get; set; }
 
     /// <summary>
+    /// Gets or sets the zero-based range to print. The setting does not change what is shown on screen.
+    /// </summary>
+    /// <value>
+    /// The print area, or <see langword="null"/> to print the whole sheet. Default is <see langword="null"/>.
+    /// Repeat header rows above the range are still printed on every page. An invalid range is reported by
+    /// the layout diagnostics (<see cref="LayoutDiagnosticCodes.InvalidCellRange"/>) and is not applied by the renderer.
+    /// </value>
+    public CellRange? PrintArea { get; set; }
+
+    /// <summary>
     /// Gets a dictionary of arbitrary metadata for renderer-specific extensions.
     /// </summary>
     /// <value>The metadata dictionary.</value>
@@ -219,6 +229,16 @@ public class SheetDefinition {
     public SheetDefinition SetRepeatHeaderRows(RowRange rows) {
         RepeatHeaderRows = rows;
         IsRepeatHeaderRowsEnabled = true;
+        return this;
+    }
+
+    /// <summary>
+    /// Sets the range to print for this sheet.
+    /// </summary>
+    /// <param name="range">The zero-based range to print.</param>
+    /// <returns>The current <see cref="SheetDefinition"/> instance.</returns>
+    public SheetDefinition SetPrintArea(CellRange range) {
+        PrintArea = range;
         return this;
     }
 

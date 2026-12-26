@@ -83,4 +83,9 @@ public sealed record RendererCapabilities {
     /// Gets a value indicating whether the renderer supports document properties.
     /// </summary>
     public bool SupportsDocumentProperties { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether the renderer supports print areas.
+    /// </summary>
+    public bool SupportsPrintArea { get; init; }
 }

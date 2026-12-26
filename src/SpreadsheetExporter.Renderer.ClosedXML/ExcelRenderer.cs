@@ -37,7 +37,8 @@ public class ExcelRenderer : ISpreadsheetRendererWithCapabilities, ISpreadsheetS
         SupportsImages = true,
         SupportsHeaderFooter = true,
         SupportsPageMargins = true,
-        SupportsDocumentProperties = true
+        SupportsDocumentProperties = true,
+        SupportsPrintArea = true
     };
     private readonly ExcelRendererOptions options;
 
@@ -174,6 +175,7 @@ public class ExcelRenderer : ISpreadsheetRendererWithCapabilities, ISpreadsheetS
         SetRowHeights(worksheet, context.RowHeights);
         SetRowOutlines(worksheet, context);
         SetPageSettings(worksheet, context.PageSettings);
+        SetPrintArea(worksheet, context);
         SetRepeatHeaderRows(worksheet, context);
         SetPageBreaks(worksheet, context);
         SetFreezePanes(worksheet, context.FreezePanes);
@@ -644,6 +646,15 @@ public class ExcelRenderer : ISpreadsheetRendererWithCapabilities, ISpreadsheetS
         string formatCode = source.FormatCode;
         if (formatCode.Length > 0) {
             target.AddText(formatCode);
+        }
+    }
+
+    private static void SetPrintArea(IXLWorksheet worksheet, SheetLayout context) {
+        // 無效範圍已由版面診斷回報，這裡略過不寫
+        if (context.PrintArea is CellRange range && range.IsValid) {
+            worksheet.PageSetup.PrintAreas.Add(
+                range.Row + 1, range.Column + 1, range.LastRow + 1, range.LastColumn + 1
+            );
         }
     }
 
