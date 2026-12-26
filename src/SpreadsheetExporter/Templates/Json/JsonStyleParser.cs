@@ -26,7 +26,7 @@ internal static class JsonStyleParser {
     ) {
         CellStyle? style = null;
 
-        if (ownerElement.TryGetPropertyIgnoreCase(styleNamePropertyName, out JsonElement styleNameElement)
+        if (ownerElement.TryGetPropertyIgnoreCase(styleNamePropertyName, ownerContext, out JsonElement styleNameElement)
             && styleNameElement.ValueKind != JsonValueKind.Null
         ) {
             string styleName = styleNameElement.GetStringValue(ownerContext.Property(styleNamePropertyName));
@@ -40,7 +40,7 @@ internal static class JsonStyleParser {
             style = namedStyle;
         }
 
-        if (ownerElement.TryGetPropertyIgnoreCase(stylePropertyName, out JsonElement styleElement)
+        if (ownerElement.TryGetPropertyIgnoreCase(stylePropertyName, ownerContext, out JsonElement styleElement)
             && styleElement.ValueKind != JsonValueKind.Null
         ) {
             style = ParseStylePatch(styleElement, ownerContext.Property(stylePropertyName))
@@ -70,7 +70,7 @@ internal static class JsonStyleParser {
         CellStylePatch patch = new();
 
         if (element.TryGetPropertyIgnoreCase(
-            nameof(CellStyle.HorizontalAlignment), out JsonElement horizontalAlignmentElement
+            nameof(CellStyle.HorizontalAlignment), context, out JsonElement horizontalAlignmentElement
         )) {
             patch.HorizontalAlignment = ParseEnum<HorizontalAlignment>(
                 horizontalAlignmentElement, context.Property(nameof(CellStyle.HorizontalAlignment))
@@ -78,24 +78,28 @@ internal static class JsonStyleParser {
         }
 
         if (element.TryGetPropertyIgnoreCase(
-            nameof(CellStyle.VerticalAlignment), out JsonElement verticalAlignmentElement
+            nameof(CellStyle.VerticalAlignment), context, out JsonElement verticalAlignmentElement
         )) {
             patch.VerticalAlignment = ParseEnum<VerticalAlignment>(
                 verticalAlignmentElement, context.Property(nameof(CellStyle.VerticalAlignment))
             );
         }
 
-        if (element.TryGetPropertyIgnoreCase(nameof(CellStyle.HasBorder), out JsonElement hasBorderElement)) {
+        if (element.TryGetPropertyIgnoreCase(nameof(CellStyle.HasBorder), context, out JsonElement hasBorderElement)) {
             patch.HasBorder = hasBorderElement.GetBooleanValue(context.Property(nameof(CellStyle.HasBorder)));
         }
 
-        if (element.TryGetPropertyIgnoreCase(nameof(CellStyle.BorderStyle), out JsonElement borderStyleElement)) {
+        if (element.TryGetPropertyIgnoreCase(
+            nameof(CellStyle.BorderStyle), context, out JsonElement borderStyleElement
+        )) {
             patch.BorderStyle = ParseEnum<BorderLineStyle>(
                 borderStyleElement, context.Property(nameof(CellStyle.BorderStyle))
             );
         }
 
-        if (element.TryGetPropertyIgnoreCase(nameof(CellStyle.TopBorderStyle), out JsonElement topBorderElement)) {
+        if (element.TryGetPropertyIgnoreCase(
+            nameof(CellStyle.TopBorderStyle), context, out JsonElement topBorderElement
+        )) {
             patch.HasTopBorderStyle = true;
             patch.TopBorderStyle = ParseBorderSide(
                 topBorderElement, context.Property(nameof(CellStyle.TopBorderStyle))
@@ -103,7 +107,7 @@ internal static class JsonStyleParser {
         }
 
         if (element.TryGetPropertyIgnoreCase(
-            nameof(CellStyle.BottomBorderStyle), out JsonElement bottomBorderElement
+            nameof(CellStyle.BottomBorderStyle), context, out JsonElement bottomBorderElement
         )) {
             patch.HasBottomBorderStyle = true;
             patch.BottomBorderStyle = ParseBorderSide(
@@ -111,53 +115,61 @@ internal static class JsonStyleParser {
             );
         }
 
-        if (element.TryGetPropertyIgnoreCase(nameof(CellStyle.LeftBorderStyle), out JsonElement leftBorderElement)) {
+        if (element.TryGetPropertyIgnoreCase(
+            nameof(CellStyle.LeftBorderStyle), context, out JsonElement leftBorderElement
+        )) {
             patch.HasLeftBorderStyle = true;
             patch.LeftBorderStyle = ParseBorderSide(
                 leftBorderElement, context.Property(nameof(CellStyle.LeftBorderStyle))
             );
         }
 
-        if (element.TryGetPropertyIgnoreCase(nameof(CellStyle.RightBorderStyle), out JsonElement rightBorderElement)) {
+        if (element.TryGetPropertyIgnoreCase(
+            nameof(CellStyle.RightBorderStyle), context, out JsonElement rightBorderElement
+        )) {
             patch.HasRightBorderStyle = true;
             patch.RightBorderStyle = ParseBorderSide(
                 rightBorderElement, context.Property(nameof(CellStyle.RightBorderStyle))
             );
         }
 
-        if (element.TryGetPropertyIgnoreCase(nameof(CellStyle.BorderColor), out JsonElement borderColorElement)) {
+        if (element.TryGetPropertyIgnoreCase(
+            nameof(CellStyle.BorderColor), context, out JsonElement borderColorElement
+        )) {
             patch.BorderColor = ParseStrictColor(
                 borderColorElement, context.Property(nameof(CellStyle.BorderColor))
             );
         }
 
-        if (element.TryGetPropertyIgnoreCase(nameof(CellStyle.WrapText), out JsonElement wrapTextElement)) {
+        if (element.TryGetPropertyIgnoreCase(nameof(CellStyle.WrapText), context, out JsonElement wrapTextElement)) {
             patch.WrapText = wrapTextElement.GetBooleanValue(context.Property(nameof(CellStyle.WrapText)));
         }
 
         if (element.TryGetPropertyIgnoreCase(
-            nameof(CellStyle.BackgroundColor), out JsonElement backgroundColorElement
+            nameof(CellStyle.BackgroundColor), context, out JsonElement backgroundColorElement
         )) {
             patch.BackgroundColor = ParseColor(
                 backgroundColorElement, context.Property(nameof(CellStyle.BackgroundColor))
             );
         }
 
-        if (element.TryGetPropertyIgnoreCase(nameof(CellStyle.Font), out JsonElement fontElement)) {
+        if (element.TryGetPropertyIgnoreCase(nameof(CellStyle.Font), context, out JsonElement fontElement)) {
             patch.HasFont = true;
             patch.Font = fontElement.ValueKind == JsonValueKind.Null
                 ? null
                 : ParseFontPatch(fontElement, context.Property(nameof(CellStyle.Font)));
         }
 
-        if (element.TryGetPropertyIgnoreCase(nameof(CellStyle.DataFormat), out JsonElement dataFormatElement)) {
+        if (element.TryGetPropertyIgnoreCase(
+            nameof(CellStyle.DataFormat), context, out JsonElement dataFormatElement
+        )) {
             patch.HasDataFormat = true;
             patch.DataFormat = dataFormatElement.ValueKind == JsonValueKind.Null
                 ? null
                 : dataFormatElement.GetStringValue(context.Property(nameof(CellStyle.DataFormat)));
         }
 
-        if (element.TryGetPropertyIgnoreCase(nameof(CellStyle.IsLocked), out JsonElement isLockedElement)) {
+        if (element.TryGetPropertyIgnoreCase(nameof(CellStyle.IsLocked), context, out JsonElement isLockedElement)) {
             patch.IsLocked = isLockedElement.GetBooleanValue(context.Property(nameof(CellStyle.IsLocked)));
         }
 
@@ -171,22 +183,22 @@ internal static class JsonStyleParser {
 
         CellFontPatch patch = new();
 
-        if (element.TryGetPropertyIgnoreCase(nameof(CellFont.Name), out JsonElement nameElement)) {
+        if (element.TryGetPropertyIgnoreCase(nameof(CellFont.Name), context, out JsonElement nameElement)) {
             patch.HasName = true;
             patch.Name = nameElement.ValueKind == JsonValueKind.Null
                 ? null
                 : nameElement.GetStringValue(context.Property(nameof(CellFont.Name)));
         }
 
-        if (element.TryGetPropertyIgnoreCase(nameof(CellFont.Size), out JsonElement sizeElement)) {
+        if (element.TryGetPropertyIgnoreCase(nameof(CellFont.Size), context, out JsonElement sizeElement)) {
             patch.Size = sizeElement.GetInt16Value(context.Property(nameof(CellFont.Size)));
         }
 
-        if (element.TryGetPropertyIgnoreCase(nameof(CellFont.Color), out JsonElement colorElement)) {
+        if (element.TryGetPropertyIgnoreCase(nameof(CellFont.Color), context, out JsonElement colorElement)) {
             patch.Color = ParseColor(colorElement, context.Property(nameof(CellFont.Color)));
         }
 
-        if (element.TryGetPropertyIgnoreCase(nameof(CellFont.Style), out JsonElement styleElement)) {
+        if (element.TryGetPropertyIgnoreCase(nameof(CellFont.Style), context, out JsonElement styleElement)) {
             patch.Style = ParseFontStyles(styleElement, context.Property(nameof(CellFont.Style)));
         }
 
@@ -196,7 +208,7 @@ internal static class JsonStyleParser {
     private static TEnum ParseEnum<TEnum>(JsonElement element, JsonParseContext context)
         where TEnum : struct, Enum {
         if (element.ValueKind == JsonValueKind.String) {
-            string? raw = element.GetString();
+            string raw = element.GetWellFormedString(context);
             if (Enum.TryParse(raw, true, out TEnum enumValue)) {
                 return enumValue;
             }
@@ -205,23 +217,6 @@ internal static class JsonStyleParser {
         }
 
         throw JsonParseExceptionFactory.InvalidType(context, $"a valid {typeof(TEnum).Name} value");
-    }
-
-    /// <summary>
-    /// Throws a JSON diagnostic when <paramref name="element"/> is a string that contains an unpaired surrogate,
-    /// which <see cref="JsonElement.GetString"/> rejects with an <see cref="InvalidOperationException"/>.
-    /// Elements of other kinds are ignored.
-    /// </summary>
-    internal static void EnsureWellFormedString(JsonElement element, JsonParseContext context) {
-        if (element.ValueKind != JsonValueKind.String) {
-            return;
-        }
-
-        try {
-            element.GetString();
-        } catch (InvalidOperationException) {
-            throw JsonParseExceptionFactory.InvalidValue(context, "contains an unpaired surrogate code point.");
-        }
     }
 
     private static BorderLineStyle? ParseBorderSide(JsonElement element, JsonParseContext context) {
@@ -234,8 +229,7 @@ internal static class JsonStyleParser {
         where TEnum : struct, Enum {
         TEnum value;
         if (element.ValueKind == JsonValueKind.String) {
-            EnsureWellFormedString(element, context);
-            string raw = element.GetString()!;
+            string raw = element.GetWellFormedString(context);
             // Enum.TryParse 會以位元 OR 合併逗號分隔的名稱，結果可能剛好是另一個有定義的值
             if (raw.Contains(',') || !Enum.TryParse(raw, true, out value)) {
                 throw CreateInvalidEnumException<TEnum>(context, raw);
@@ -259,18 +253,11 @@ internal static class JsonStyleParser {
     }
 
     private static Color ParseStrictColor(JsonElement element, JsonParseContext context) {
-        if (element.ValueKind == JsonValueKind.Object) {
-            foreach (JsonProperty property in element.EnumerateObject()) {
-                EnsureWellFormedString(property.Value, context.Property(property.Name));
-            }
-        }
-
         if (element.ValueKind != JsonValueKind.String) {
             return ParseColor(element, context);
         }
 
-        EnsureWellFormedString(element, context);
-        string? raw = element.GetString();
+        string raw = element.GetWellFormedString(context);
         if (string.IsNullOrWhiteSpace(raw)) {
             return ParseColor(element, context);
         }
@@ -290,7 +277,7 @@ internal static class JsonStyleParser {
         }
 
         if (element.ValueKind == JsonValueKind.String) {
-            return ParseSingleFontStyle(element.GetString()!, context);
+            return ParseSingleFontStyle(element.GetWellFormedString(context), context);
         }
 
         if (element.ValueKind != JsonValueKind.Array) {
@@ -302,7 +289,7 @@ internal static class JsonStyleParser {
         foreach (JsonElement item in element.EnumerateArray()) {
             JsonParseContext itemContext = context.Index(index++);
             styles |= item.ValueKind switch {
-                JsonValueKind.String => ParseSingleFontStyle(item.GetString()!, itemContext),
+                JsonValueKind.String => ParseSingleFontStyle(item.GetWellFormedString(itemContext), itemContext),
                 JsonValueKind.Number when item.TryGetInt32(out int itemNumericValue) => (FontStyles)itemNumericValue,
                 _ => throw JsonParseExceptionFactory.InvalidType(itemContext, "a string or number")
             };
@@ -311,7 +298,7 @@ internal static class JsonStyleParser {
         return styles;
     }
 
-    private static FontStyles ParseSingleFontStyle(string? value, JsonParseContext context) {
+    private static FontStyles ParseSingleFontStyle(string value, JsonParseContext context) {
         return Enum.TryParse(value, true, out FontStyles style)
             ? style
             : throw JsonParseExceptionFactory.InvalidValue(
@@ -321,7 +308,7 @@ internal static class JsonStyleParser {
 
     private static Color ParseColor(JsonElement element, JsonParseContext context) {
         if (element.ValueKind == JsonValueKind.String) {
-            string? raw = element.GetString();
+            string raw = element.GetWellFormedString(context);
             if (string.IsNullOrWhiteSpace(raw)) {
                 return default;
             }
@@ -343,16 +330,16 @@ internal static class JsonStyleParser {
         }
 
         if (element.ValueKind == JsonValueKind.Object) {
-            int a = element.TryGetPropertyIgnoreCase("A", out JsonElement aElement)
+            int a = element.TryGetPropertyIgnoreCase("A", context, out JsonElement aElement)
                 ? aElement.GetInt32Value(context.Property("A"))
                 : byte.MaxValue;
-            int r = element.TryGetPropertyIgnoreCase("R", out JsonElement rElement)
+            int r = element.TryGetPropertyIgnoreCase("R", context, out JsonElement rElement)
                 ? rElement.GetInt32Value(context.Property("R"))
                 : throw JsonParseExceptionFactory.MissingRequiredProperty(context.Property("R"));
-            int g = element.TryGetPropertyIgnoreCase("G", out JsonElement gElement)
+            int g = element.TryGetPropertyIgnoreCase("G", context, out JsonElement gElement)
                 ? gElement.GetInt32Value(context.Property("G"))
                 : throw JsonParseExceptionFactory.MissingRequiredProperty(context.Property("G"));
-            int b = element.TryGetPropertyIgnoreCase("B", out JsonElement bElement)
+            int b = element.TryGetPropertyIgnoreCase("B", context, out JsonElement bElement)
                 ? bElement.GetInt32Value(context.Property("B"))
                 : throw JsonParseExceptionFactory.MissingRequiredProperty(context.Property("B"));
 

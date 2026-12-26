@@ -563,12 +563,14 @@ public sealed class SpreadsheetDocument {
                 throw JsonParseExceptionFactory.InvalidType(sheetContext, "a JSON object");
             }
 
-            string? sheetName = sheetElement.TryGetPropertyIgnoreCase("SheetName", out JsonElement sheetNameElement)
+            string? sheetName = sheetElement.TryGetPropertyIgnoreCase(
+                "SheetName", sheetContext, out JsonElement sheetNameElement
+            )
                 && sheetNameElement.ValueKind != JsonValueKind.Null
                 ? sheetNameElement.GetStringValue(sheetContext.Property("SheetName"))
                 : null;
             double? defaultRowHeight = sheetElement.TryGetPropertyIgnoreCase(
-                "DefaultRowHeight", out JsonElement defaultRowHeightElement
+                "DefaultRowHeight", sheetContext, out JsonElement defaultRowHeightElement
             )
                 && defaultRowHeightElement.ValueKind != JsonValueKind.Null
                 ? defaultRowHeightElement.GetDoubleValue(sheetContext.Property("DefaultRowHeight"))
@@ -621,13 +623,15 @@ public sealed class SpreadsheetDocument {
         JsonElement sheetElement,
         JsonParseContext sheetContext
     ) {
-        if (sheetElement.TryGetPropertyIgnoreCase(nameof(SheetDefinition.Password), out JsonElement passwordElement)
+        if (sheetElement.TryGetPropertyIgnoreCase(
+            nameof(SheetDefinition.Password), sheetContext, out JsonElement passwordElement
+        )
             && passwordElement.ValueKind != JsonValueKind.Null) {
             sheet.Password = passwordElement.GetStringValue(sheetContext.Property(nameof(SheetDefinition.Password)));
         }
 
         if (sheetElement.TryGetPropertyIgnoreCase(
-            nameof(SheetDefinition.FreezePanes), out JsonElement freezePanesElement
+            nameof(SheetDefinition.FreezePanes), sheetContext, out JsonElement freezePanesElement
         )
             && freezePanesElement.ValueKind != JsonValueKind.Null) {
             JsonParseContext freezePanesContext = sheetContext.Property(nameof(SheetDefinition.FreezePanes));
@@ -635,10 +639,12 @@ public sealed class SpreadsheetDocument {
                 throw JsonParseExceptionFactory.InvalidType(freezePanesContext, "a JSON object");
             }
 
-            if (!freezePanesElement.TryGetPropertyIgnoreCase("Row", out JsonElement rowElement)) {
+            if (!freezePanesElement.TryGetPropertyIgnoreCase("Row", freezePanesContext, out JsonElement rowElement)) {
                 throw JsonParseExceptionFactory.MissingRequiredProperty(freezePanesContext.Property("Row"));
             }
-            if (!freezePanesElement.TryGetPropertyIgnoreCase("Column", out JsonElement columnElement)) {
+            if (!freezePanesElement.TryGetPropertyIgnoreCase(
+                "Column", freezePanesContext, out JsonElement columnElement
+            )) {
                 throw JsonParseExceptionFactory.MissingRequiredProperty(freezePanesContext.Property("Column"));
             }
             sheet.FreezePanes = new Point(
@@ -648,7 +654,7 @@ public sealed class SpreadsheetDocument {
         }
 
         if (sheetElement.TryGetPropertyIgnoreCase(
-            nameof(SheetDefinition.IsAutoFilterEnabled), out JsonElement isAutoFilterEnabledElement
+            nameof(SheetDefinition.IsAutoFilterEnabled), sheetContext, out JsonElement isAutoFilterEnabledElement
         )) {
             sheet.IsAutoFilterEnabled = isAutoFilterEnabledElement.GetBooleanValue(
                 sheetContext.Property(nameof(SheetDefinition.IsAutoFilterEnabled))
@@ -656,7 +662,8 @@ public sealed class SpreadsheetDocument {
         }
 
         bool hasRepeatHeaderRowsEnabled = sheetElement.TryGetPropertyIgnoreCase(
-            nameof(SheetDefinition.IsRepeatHeaderRowsEnabled), out JsonElement isRepeatHeaderRowsEnabledElement
+            nameof(SheetDefinition.IsRepeatHeaderRowsEnabled), sheetContext,
+            out JsonElement isRepeatHeaderRowsEnabledElement
         );
         if (hasRepeatHeaderRowsEnabled) {
             sheet.IsRepeatHeaderRowsEnabled = isRepeatHeaderRowsEnabledElement.GetBooleanValue(
@@ -665,7 +672,7 @@ public sealed class SpreadsheetDocument {
         }
 
         if (sheetElement.TryGetPropertyIgnoreCase(
-            nameof(SheetDefinition.RepeatHeaderRows), out JsonElement repeatHeaderRowsElement
+            nameof(SheetDefinition.RepeatHeaderRows), sheetContext, out JsonElement repeatHeaderRowsElement
         )
             && repeatHeaderRowsElement.ValueKind != JsonValueKind.Null) {
             sheet.RepeatHeaderRows = ParseRowRange(
@@ -679,12 +686,12 @@ public sealed class SpreadsheetDocument {
             }
         }
 
-        if (sheetElement.TryGetPropertyIgnoreCase("ColumnWidths", out JsonElement columnWidthsElement)) {
+        if (sheetElement.TryGetPropertyIgnoreCase("ColumnWidths", sheetContext, out JsonElement columnWidthsElement)) {
             PopulateColumnWidths(sheet, columnWidthsElement, sheetContext.Property("ColumnWidths"));
         }
 
         if (sheetElement.TryGetPropertyIgnoreCase(
-            nameof(SheetDefinition.PageSettings), out JsonElement pageSettingsElement
+            nameof(SheetDefinition.PageSettings), sheetContext, out JsonElement pageSettingsElement
         )
             && pageSettingsElement.ValueKind != JsonValueKind.Null) {
             PopulatePageSettings(
@@ -694,7 +701,9 @@ public sealed class SpreadsheetDocument {
             );
         }
 
-        if (sheetElement.TryGetPropertyIgnoreCase(nameof(SheetDefinition.Metadata), out JsonElement metadataElement)
+        if (sheetElement.TryGetPropertyIgnoreCase(
+            nameof(SheetDefinition.Metadata), sheetContext, out JsonElement metadataElement
+        )
             && metadataElement.ValueKind != JsonValueKind.Null) {
             foreach (KeyValuePair<string, object?> pair in metadataElement.ToDictionary(
                 sheetContext.Property(nameof(SheetDefinition.Metadata))
@@ -703,12 +712,12 @@ public sealed class SpreadsheetDocument {
             }
         }
 
-        if (sheetElement.TryGetPropertyIgnoreCase("Styles", out JsonElement stylesElement)) {
+        if (sheetElement.TryGetPropertyIgnoreCase("Styles", sheetContext, out JsonElement stylesElement)) {
             PopulateStyles(sheet.Styles, stylesElement, sheetContext.Property("Styles"));
         }
 
         if (!sheetElement.TryGetPropertyIgnoreCase(
-            nameof(SheetDefinition.Templates), out JsonElement templatesElement
+            nameof(SheetDefinition.Templates), sheetContext, out JsonElement templatesElement
         )) {
             return;
         }
@@ -730,7 +739,7 @@ public sealed class SpreadsheetDocument {
 
             // 在此處理而不經過模板 parser，內建與自訂 parser 產生的模板都適用
             bool startsOnNewPage = templateElement.TryGetPropertyIgnoreCase(
-                JsonPropertyNames.StartsOnNewPage, out JsonElement startsOnNewPageElement
+                JsonPropertyNames.StartsOnNewPage, templateContext, out JsonElement startsOnNewPageElement
             )
                 && startsOnNewPageElement.ValueKind != JsonValueKind.Null
                 && startsOnNewPageElement.GetBooleanValue(templateContext.Property(JsonPropertyNames.StartsOnNewPage));
@@ -746,13 +755,14 @@ public sealed class SpreadsheetDocument {
         }
 
         foreach (JsonProperty styleProperty in stylesElement.EnumerateObject()) {
-            if (string.IsNullOrWhiteSpace(styleProperty.Name)) {
+            string styleName = styleProperty.GetName(stylesContext);
+            if (string.IsNullOrWhiteSpace(styleName)) {
                 throw JsonParseExceptionFactory.InvalidValue(stylesContext, "contains a blank style name.");
             }
 
             styles.Set(
-                styleProperty.Name,
-                JsonStyleParser.Parse(styleProperty.Value, stylesContext.Property(styleProperty.Name))
+                styleName,
+                JsonStyleParser.Parse(styleProperty.Value, stylesContext.Property(styleName))
             );
         }
     }
@@ -762,14 +772,15 @@ public sealed class SpreadsheetDocument {
     ) {
         if (columnWidthsElement.ValueKind == JsonValueKind.Object) {
             foreach (JsonProperty property in columnWidthsElement.EnumerateObject()) {
-                if (!int.TryParse(property.Name, NumberStyles.Integer, CultureInfo.InvariantCulture, out int index)) {
+                string name = property.GetName(columnWidthsContext);
+                if (!int.TryParse(name, NumberStyles.Integer, CultureInfo.InvariantCulture, out int index)) {
                     throw JsonParseExceptionFactory.InvalidValue(
-                        columnWidthsContext.Property(property.Name),
-                        $"Column width key '{property.Name}' must be a zero-based integer index."
+                        columnWidthsContext.Property(name),
+                        $"Column width key '{name}' must be a zero-based integer index."
                     );
                 }
 
-                sheet.SetColumnWidth(index, property.Value.GetDoubleValue(columnWidthsContext.Property(property.Name)));
+                sheet.SetColumnWidth(index, property.Value.GetDoubleValue(columnWidthsContext.Property(name)));
             }
 
             return;
@@ -783,11 +794,11 @@ public sealed class SpreadsheetDocument {
                     throw JsonParseExceptionFactory.InvalidType(itemContext, "a JSON object");
                 }
 
-                if (!columnWidthElement.TryGetPropertyIgnoreCase("Index", out JsonElement indexElement)) {
+                if (!columnWidthElement.TryGetPropertyIgnoreCase("Index", itemContext, out JsonElement indexElement)) {
                     throw JsonParseExceptionFactory.MissingRequiredProperty(itemContext.Property("Index"));
                 }
 
-                if (!columnWidthElement.TryGetPropertyIgnoreCase("Width", out JsonElement widthElement)) {
+                if (!columnWidthElement.TryGetPropertyIgnoreCase("Width", itemContext, out JsonElement widthElement)) {
                     throw JsonParseExceptionFactory.MissingRequiredProperty(itemContext.Property("Width"));
                 }
 
@@ -811,7 +822,7 @@ public sealed class SpreadsheetDocument {
         }
 
         if (pageSettingsElement.TryGetPropertyIgnoreCase(
-            nameof(PageSettings.PageOrientation), out JsonElement orientationElement
+            nameof(PageSettings.PageOrientation), pageSettingsContext, out JsonElement orientationElement
         )) {
             pageSettings.PageOrientation = ParseEnum<PageOrientation>(
                 orientationElement,
@@ -820,7 +831,7 @@ public sealed class SpreadsheetDocument {
         }
 
         if (pageSettingsElement.TryGetPropertyIgnoreCase(
-            nameof(PageSettings.PaperSize), out JsonElement paperSizeElement
+            nameof(PageSettings.PaperSize), pageSettingsContext, out JsonElement paperSizeElement
         )) {
             pageSettings.PaperSize = ParsePaperSize(
                 paperSizeElement,
@@ -829,7 +840,7 @@ public sealed class SpreadsheetDocument {
         }
 
         if (pageSettingsElement.TryGetPropertyIgnoreCase(
-            nameof(PageSettings.FitToPagesWide), out JsonElement fitToPagesWideElement
+            nameof(PageSettings.FitToPagesWide), pageSettingsContext, out JsonElement fitToPagesWideElement
         )) {
             pageSettings.FitToPagesWide = ParseFitToPagesWide(
                 fitToPagesWideElement,
@@ -839,13 +850,17 @@ public sealed class SpreadsheetDocument {
 
         PopulatePageMargins(pageSettings, pageSettingsElement, pageSettingsContext);
 
-        if (pageSettingsElement.TryGetPropertyIgnoreCase(nameof(PageSettings.Header), out JsonElement headerElement)) {
+        if (pageSettingsElement.TryGetPropertyIgnoreCase(
+            nameof(PageSettings.Header), pageSettingsContext, out JsonElement headerElement
+        )) {
             PopulateHeaderFooter(
                 pageSettings.Header, headerElement, pageSettingsContext.Property(nameof(PageSettings.Header))
             );
         }
 
-        if (pageSettingsElement.TryGetPropertyIgnoreCase(nameof(PageSettings.Footer), out JsonElement footerElement)) {
+        if (pageSettingsElement.TryGetPropertyIgnoreCase(
+            nameof(PageSettings.Footer), pageSettingsContext, out JsonElement footerElement
+        )) {
             PopulateHeaderFooter(
                 pageSettings.Footer, footerElement, pageSettingsContext.Property(nameof(PageSettings.Footer))
             );
@@ -855,14 +870,16 @@ public sealed class SpreadsheetDocument {
     private static void PopulatePageMargins(
         PageSettings pageSettings, JsonElement pageSettingsElement, JsonParseContext pageSettingsContext
     ) {
-        if (pageSettingsElement.TryGetPropertyIgnoreCase(nameof(PageSettings.TopMargin), out JsonElement topElement)) {
+        if (pageSettingsElement.TryGetPropertyIgnoreCase(
+            nameof(PageSettings.TopMargin), pageSettingsContext, out JsonElement topElement
+        )) {
             pageSettings.TopMargin = ParseMargin(
                 topElement, pageSettingsContext.Property(nameof(PageSettings.TopMargin))
             );
         }
 
         if (pageSettingsElement.TryGetPropertyIgnoreCase(
-            nameof(PageSettings.BottomMargin), out JsonElement bottomElement
+            nameof(PageSettings.BottomMargin), pageSettingsContext, out JsonElement bottomElement
         )) {
             pageSettings.BottomMargin = ParseMargin(
                 bottomElement, pageSettingsContext.Property(nameof(PageSettings.BottomMargin))
@@ -870,7 +887,7 @@ public sealed class SpreadsheetDocument {
         }
 
         if (pageSettingsElement.TryGetPropertyIgnoreCase(
-            nameof(PageSettings.LeftMargin), out JsonElement leftElement
+            nameof(PageSettings.LeftMargin), pageSettingsContext, out JsonElement leftElement
         )) {
             pageSettings.LeftMargin = ParseMargin(
                 leftElement, pageSettingsContext.Property(nameof(PageSettings.LeftMargin))
@@ -878,7 +895,7 @@ public sealed class SpreadsheetDocument {
         }
 
         if (pageSettingsElement.TryGetPropertyIgnoreCase(
-            nameof(PageSettings.RightMargin), out JsonElement rightElement
+            nameof(PageSettings.RightMargin), pageSettingsContext, out JsonElement rightElement
         )) {
             pageSettings.RightMargin = ParseMargin(
                 rightElement, pageSettingsContext.Property(nameof(PageSettings.RightMargin))
@@ -886,13 +903,11 @@ public sealed class SpreadsheetDocument {
         }
 
         if (pageSettingsElement.TryGetPropertyIgnoreCase(
-            nameof(PageSettings.IsHorizontallyCentered), out JsonElement centeredElement
+            nameof(PageSettings.IsHorizontallyCentered), pageSettingsContext, out JsonElement centeredElement
         )) {
-            JsonParseContext centeredContext = pageSettingsContext.Property(
-                nameof(PageSettings.IsHorizontallyCentered)
+            pageSettings.IsHorizontallyCentered = centeredElement.GetBooleanValue(
+                pageSettingsContext.Property(nameof(PageSettings.IsHorizontallyCentered))
             );
-            JsonStyleParser.EnsureWellFormedString(centeredElement, centeredContext);
-            pageSettings.IsHorizontallyCentered = centeredElement.GetBooleanValue(centeredContext);
         }
     }
 
@@ -901,7 +916,6 @@ public sealed class SpreadsheetDocument {
             return null;
         }
 
-        JsonStyleParser.EnsureWellFormedString(element, context);
         double margin = element.GetDoubleValue(context);
         return double.IsFinite(margin) && margin >= 0
             ? margin
@@ -922,15 +936,15 @@ public sealed class SpreadsheetDocument {
             throw JsonParseExceptionFactory.InvalidType(context, "a JSON object or null");
         }
 
-        if (element.TryGetPropertyIgnoreCase(nameof(PageHeaderFooter.Left), out JsonElement leftElement)) {
+        if (element.TryGetPropertyIgnoreCase(nameof(PageHeaderFooter.Left), context, out JsonElement leftElement)) {
             PopulateSection(headerFooter.Left, leftElement, context.Property(nameof(PageHeaderFooter.Left)));
         }
 
-        if (element.TryGetPropertyIgnoreCase(nameof(PageHeaderFooter.Center), out JsonElement centerElement)) {
+        if (element.TryGetPropertyIgnoreCase(nameof(PageHeaderFooter.Center), context, out JsonElement centerElement)) {
             PopulateSection(headerFooter.Center, centerElement, context.Property(nameof(PageHeaderFooter.Center)));
         }
 
-        if (element.TryGetPropertyIgnoreCase(nameof(PageHeaderFooter.Right), out JsonElement rightElement)) {
+        if (element.TryGetPropertyIgnoreCase(nameof(PageHeaderFooter.Right), context, out JsonElement rightElement)) {
             PopulateSection(headerFooter.Right, rightElement, context.Property(nameof(PageHeaderFooter.Right)));
         }
 
@@ -975,7 +989,7 @@ public sealed class SpreadsheetDocument {
         }
 
         JsonParseContext fieldContext = context.Property("Field");
-        if (!item.TryGetPropertyIgnoreCase("Field", out JsonElement fieldElement)) {
+        if (!item.TryGetPropertyIgnoreCase("Field", context, out JsonElement fieldElement)) {
             throw JsonParseExceptionFactory.MissingRequiredProperty(fieldContext);
         }
 
@@ -983,8 +997,7 @@ public sealed class SpreadsheetDocument {
             throw JsonParseExceptionFactory.InvalidType(fieldContext, "a string");
         }
 
-        JsonStyleParser.EnsureWellFormedString(fieldElement, fieldContext);
-        string? field = fieldElement.GetString();
+        string field = fieldElement.GetWellFormedString(fieldContext);
         if (string.Equals(field, "PageNumber", StringComparison.OrdinalIgnoreCase)) {
             section.AddPageNumber();
         } else if (string.Equals(field, "TotalPages", StringComparison.OrdinalIgnoreCase)) {
@@ -995,8 +1008,7 @@ public sealed class SpreadsheetDocument {
     }
 
     private static void AddSectionText(HeaderFooterSection section, JsonElement element, JsonParseContext context) {
-        JsonStyleParser.EnsureWellFormedString(element, context);
-        string text = element.GetString()!;
+        string text = element.GetWellFormedString(context);
         if (!XmlTextUtils.IsValid(text)) {
             throw JsonParseExceptionFactory.InvalidValue(context, "contains characters that XML does not allow.");
         }
@@ -1011,10 +1023,10 @@ public sealed class SpreadsheetDocument {
 
         JsonParseContext rowContext = context.Property(nameof(RowRange.Row));
         JsonParseContext rowSpanContext = context.Property(nameof(RowRange.RowSpan));
-        if (!element.TryGetPropertyIgnoreCase(nameof(RowRange.Row), out JsonElement rowElement)) {
+        if (!element.TryGetPropertyIgnoreCase(nameof(RowRange.Row), context, out JsonElement rowElement)) {
             throw JsonParseExceptionFactory.MissingRequiredProperty(rowContext);
         }
-        if (!element.TryGetPropertyIgnoreCase(nameof(RowRange.RowSpan), out JsonElement rowSpanElement)) {
+        if (!element.TryGetPropertyIgnoreCase(nameof(RowRange.RowSpan), context, out JsonElement rowSpanElement)) {
             throw JsonParseExceptionFactory.MissingRequiredProperty(rowSpanContext);
         }
 
@@ -1048,7 +1060,7 @@ public sealed class SpreadsheetDocument {
             throw JsonParseExceptionFactory.InvalidType(templateContext, "a JSON object");
         }
 
-        if (!templateElement.TryGetPropertyIgnoreCase("Type", out JsonElement typeElement)) {
+        if (!templateElement.TryGetPropertyIgnoreCase("Type", templateContext, out JsonElement typeElement)) {
             throw JsonParseExceptionFactory.MissingRequiredProperty(templateContext.Property("Type"));
         }
 
@@ -1059,7 +1071,7 @@ public sealed class SpreadsheetDocument {
     private static TEnum ParseEnum<TEnum>(JsonElement element, JsonParseContext context)
         where TEnum : struct, Enum {
         if (element.ValueKind == JsonValueKind.String) {
-            string? raw = element.GetString();
+            string raw = element.GetWellFormedString(context);
             if (Enum.TryParse(raw, true, out TEnum enumValue)) {
                 return enumValue;
             }
@@ -1072,12 +1084,12 @@ public sealed class SpreadsheetDocument {
 
     private static PaperSize ParsePaperSize(JsonElement element, JsonParseContext context) {
         if (element.ValueKind == JsonValueKind.String) {
-            string? raw = element.GetString();
+            string raw = element.GetWellFormedString(context);
             if (int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out int numericStringValue)) {
                 return ParsePaperSizeFromValue(numericStringValue);
             }
 
-            return raw is not null && KnownPaperSizes.Value.TryGetValue(raw, out PaperSize? namedPaperSize)
+            return KnownPaperSizes.Value.TryGetValue(raw, out PaperSize? namedPaperSize)
                 ? namedPaperSize
                 : throw JsonParseExceptionFactory.InvalidValue(
                     context, $"contains unknown paper size '{raw}'."

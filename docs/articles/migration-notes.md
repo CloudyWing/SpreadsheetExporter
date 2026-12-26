@@ -134,6 +134,10 @@ template.Columns
 
 自訂 renderer 支援本版新增的功能時，須在 `RendererCapabilities` 宣告對應的旗標，否則使用該功能的文件會收到 `SE-RENDERER-001`。旗標清單見 [Renderer 能力宣告](spreadsheet-document.md#renderer-能力宣告)。
 
+### JSON 字串含不成對的代理字元
+
+`FromJson(...)` 與內建 parser 讀取的字串值或屬性名稱以跳脫序列寫入不成對的代理字元（例如 `"\ud800"`）時，會拋出 `FormatException`，訊息附 `SE-JSON-003` 與 JSON path。先前會拋出沒有診斷代碼的 `InvalidOperationException`，以 `catch (InvalidOperationException)` 處理這類輸入的既有程式碼須改為攔截 `FormatException`。屬性名稱無法解碼時，路徑指向該屬性所在的物件。自訂 JSON parser 自行呼叫 `JsonElement.GetString()` 時不在此變更範圍。
+
 ## 相關文件
 
 - [入門指南](getting-started.md)

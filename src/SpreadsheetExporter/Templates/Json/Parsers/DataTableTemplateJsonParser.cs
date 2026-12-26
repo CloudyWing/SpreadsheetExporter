@@ -30,7 +30,7 @@ public class DataTableTemplateJsonParser : ITemplateJsonParserWithContext {
         DataTableTemplate template = new(dataTable);
 
         if (element.TryGetPropertyIgnoreCase(
-            nameof(DataTableTemplate.HeaderHeight), out JsonElement headerHeightElement
+            nameof(DataTableTemplate.HeaderHeight), context, out JsonElement headerHeightElement
         )
             && headerHeightElement.ValueKind != JsonValueKind.Null
         ) {
@@ -40,7 +40,7 @@ public class DataTableTemplateJsonParser : ITemplateJsonParserWithContext {
         }
 
         if (element.TryGetPropertyIgnoreCase(
-            nameof(DataTableTemplate.RecordHeight), out JsonElement recordHeightElement
+            nameof(DataTableTemplate.RecordHeight), context, out JsonElement recordHeightElement
         )
             && recordHeightElement.ValueKind != JsonValueKind.Null
         ) {
@@ -62,7 +62,9 @@ public class DataTableTemplateJsonParser : ITemplateJsonParserWithContext {
     private static IReadOnlyList<DataTableColumnDefinition> ParseColumnDefinitions(
         JsonElement element, JsonParseContext context
     ) {
-        if (!element.TryGetPropertyIgnoreCase(nameof(DataTableTemplate.Columns), out JsonElement columnsElement)) {
+        if (!element.TryGetPropertyIgnoreCase(
+            nameof(DataTableTemplate.Columns), context, out JsonElement columnsElement
+        )) {
             return [];
         }
 
@@ -88,7 +90,7 @@ public class DataTableTemplateJsonParser : ITemplateJsonParserWithContext {
         }
 
         if (!columnElement.TryGetPropertyIgnoreCase(
-            nameof(DataTableColumn.ColumnName), out JsonElement columnNameElement
+            nameof(DataTableColumn.ColumnName), columnContext, out JsonElement columnNameElement
         )) {
             throw JsonParseExceptionFactory.MissingRequiredProperty(
                 columnContext.Property(nameof(DataTableColumn.ColumnName))
@@ -99,7 +101,7 @@ public class DataTableTemplateJsonParser : ITemplateJsonParserWithContext {
             columnContext.Property(nameof(DataTableColumn.ColumnName))
         );
         string? headerText = columnElement.TryGetPropertyIgnoreCase(
-            nameof(DataTableColumn.HeaderText), out JsonElement headerTextElement
+            nameof(DataTableColumn.HeaderText), columnContext, out JsonElement headerTextElement
         )
             ? GetNullableStringValue(headerTextElement, columnContext.Property(nameof(DataTableColumn.HeaderText)))
             : null;
@@ -110,15 +112,19 @@ public class DataTableTemplateJsonParser : ITemplateJsonParserWithContext {
             columnElement, "FieldStyle", "FieldStyleName", columnContext
         );
         DataValidation? dataValidation = columnElement.TryGetPropertyIgnoreCase(
-            "DataValidation", out JsonElement dataValidationElement
+            "DataValidation", columnContext, out JsonElement dataValidationElement
         )
             ? JsonDataValidationParser.Parse(dataValidationElement, columnContext.Property("DataValidation"))
             : null;
-        CellHyperlink? hyperlink = columnElement.TryGetPropertyIgnoreCase("Hyperlink", out JsonElement hyperlinkElement)
+        CellHyperlink? hyperlink = columnElement.TryGetPropertyIgnoreCase(
+            "Hyperlink", columnContext, out JsonElement hyperlinkElement
+        )
             ? JsonHyperlinkParser.Parse(hyperlinkElement, columnContext.Property("Hyperlink"))
             : null;
-        bool hasValue = columnElement.TryGetPropertyIgnoreCase("Value", out JsonElement valueElement);
-        bool hasFormula = columnElement.TryGetPropertyIgnoreCase("Formula", out JsonElement formulaElement);
+        bool hasValue = columnElement.TryGetPropertyIgnoreCase("Value", columnContext, out JsonElement valueElement);
+        bool hasFormula = columnElement.TryGetPropertyIgnoreCase(
+            "Formula", columnContext, out JsonElement formulaElement
+        );
 
         if (hasValue && hasFormula) {
             throw JsonParseExceptionFactory.InvalidOperation(
@@ -149,7 +155,7 @@ public class DataTableTemplateJsonParser : ITemplateJsonParserWithContext {
     private static IReadOnlyList<IDictionary<string, object?>> ParseRecords(
         JsonElement element, JsonParseContext context
     ) {
-        if (!element.TryGetPropertyIgnoreCase("Records", out JsonElement recordsElement)) {
+        if (!element.TryGetPropertyIgnoreCase("Records", context, out JsonElement recordsElement)) {
             return [];
         }
 

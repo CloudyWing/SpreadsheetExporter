@@ -18,9 +18,11 @@ internal static class JsonHyperlinkParser {
             throw JsonParseExceptionFactory.InvalidType(context, "a JSON object");
         }
 
-        bool hasUrl = element.TryGetPropertyIgnoreCase(UrlPropertyName, out JsonElement urlElement);
-        bool hasSheetName = element.TryGetPropertyIgnoreCase(SheetNamePropertyName, out JsonElement sheetNameElement);
-        bool hasCell = element.TryGetPropertyIgnoreCase(CellPropertyName, out JsonElement cellElement);
+        bool hasUrl = element.TryGetPropertyIgnoreCase(UrlPropertyName, context, out JsonElement urlElement);
+        bool hasSheetName = element.TryGetPropertyIgnoreCase(
+            SheetNamePropertyName, context, out JsonElement sheetNameElement
+        );
+        bool hasCell = element.TryGetPropertyIgnoreCase(CellPropertyName, context, out JsonElement cellElement);
 
         if (hasUrl && hasSheetName) {
             throw JsonParseExceptionFactory.InvalidOperation(context, "cannot specify both 'Url' and 'SheetName'.");
@@ -34,7 +36,7 @@ internal static class JsonHyperlinkParser {
             throw JsonParseExceptionFactory.InvalidOperation(context, "'Cell' can only be used with 'SheetName'.");
         }
 
-        string? tooltip = element.TryGetPropertyIgnoreCase(TooltipPropertyName, out JsonElement tooltipElement)
+        string? tooltip = element.TryGetPropertyIgnoreCase(TooltipPropertyName, context, out JsonElement tooltipElement)
             && tooltipElement.ValueKind != JsonValueKind.Null
             ? tooltipElement.GetStringValue(context.Property(TooltipPropertyName))
             : null;
