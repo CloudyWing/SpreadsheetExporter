@@ -35,6 +35,18 @@ internal static class JsonElementExtensions {
         }
     }
 
+    /// <summary>
+    /// Gets the name of a property whose name becomes a key and a path segment. A blank name, which
+    /// <see cref="JsonParseContext.Property"/> rejects with an <see cref="ArgumentException"/>, is reported as a
+    /// JSON diagnostic against the owning object.
+    /// </summary>
+    internal static string GetNonBlankName(this JsonProperty property, JsonParseContext ownerContext) {
+        string name = property.GetName(ownerContext);
+        return string.IsNullOrWhiteSpace(name)
+            ? throw JsonParseExceptionFactory.InvalidValue(ownerContext, "contains a blank property name.")
+            : name;
+    }
+
     internal static bool TryGetPropertyIgnoreCase(
         this JsonElement element, string propertyName, JsonParseContext context, out JsonElement value
     ) {
@@ -145,7 +157,7 @@ internal static class JsonElementExtensions {
 
         Dictionary<string, object?> dictionary = new(StringComparer.Ordinal);
         foreach (JsonProperty property in element.EnumerateObject()) {
-            string name = property.GetName(context);
+            string name = property.GetNonBlankName(context);
             dictionary[name] = property.Value.ToObject(context.Property(name));
         }
 

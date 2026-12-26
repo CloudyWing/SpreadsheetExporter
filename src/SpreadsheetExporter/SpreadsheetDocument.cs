@@ -772,7 +772,7 @@ public sealed class SpreadsheetDocument {
     ) {
         if (columnWidthsElement.ValueKind == JsonValueKind.Object) {
             foreach (JsonProperty property in columnWidthsElement.EnumerateObject()) {
-                string name = property.GetName(columnWidthsContext);
+                string name = property.GetNonBlankName(columnWidthsContext);
                 if (!int.TryParse(name, NumberStyles.Integer, CultureInfo.InvariantCulture, out int index)) {
                     throw JsonParseExceptionFactory.InvalidValue(
                         columnWidthsContext.Property(name),
