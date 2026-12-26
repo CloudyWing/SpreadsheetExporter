@@ -39,4 +39,37 @@ internal class PageSettingsTests {
 
         Assert.That(sut.FitToPagesWide, Is.EqualTo(2));
     }
+
+    [Test]
+    public void Margins_ByDefault_ShouldBeNull() {
+        PageSettings sut = new();
+
+        Assert.That(
+            new[] { sut.TopMargin, sut.BottomMargin, sut.LeftMargin, sut.RightMargin }, Is.All.Null
+        );
+    }
+
+    [TestCase(-0.1)]
+    [TestCase(double.NaN)]
+    [TestCase(double.PositiveInfinity)]
+    [TestCase(double.NegativeInfinity)]
+    public void Margins_WhenInvalid_ShouldThrow(double value) {
+        PageSettings sut = new();
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(() => sut.TopMargin = value, Throws.TypeOf<ArgumentOutOfRangeException>());
+            Assert.That(() => sut.BottomMargin = value, Throws.TypeOf<ArgumentOutOfRangeException>());
+            Assert.That(() => sut.LeftMargin = value, Throws.TypeOf<ArgumentOutOfRangeException>());
+            Assert.That(() => sut.RightMargin = value, Throws.TypeOf<ArgumentOutOfRangeException>());
+        }
+    }
+
+    [Test]
+    public void Margins_WhenZeroOrNull_ShouldStoreValue() {
+        PageSettings sut = new() { TopMargin = 0 };
+
+        Assert.That(sut.TopMargin, Is.Zero);
+        sut.TopMargin = null;
+        Assert.That(sut.TopMargin, Is.Null);
+    }
 }

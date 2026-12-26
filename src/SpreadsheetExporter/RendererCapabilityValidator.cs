@@ -5,18 +5,6 @@ namespace CloudyWing.SpreadsheetExporter;
 
 internal static class RendererCapabilityValidator {
     internal static IReadOnlyList<LayoutDiagnostic> GetDiagnostics(
-        IReadOnlyList<SheetDefinition> sheets,
-        CellFont? defaultFont,
-        RendererCapabilities capabilities
-    ) {
-        List<SheetLayout> layouts = sheets
-            .Select(sheet => new SheetLayout(sheet, defaultFont))
-            .ToList();
-
-        return GetDiagnostics(layouts, defaultFont, capabilities);
-    }
-
-    internal static IReadOnlyList<LayoutDiagnostic> GetDiagnostics(
         IReadOnlyList<SheetLayout> layouts,
         CellFont? defaultFont,
         RendererCapabilities capabilities
@@ -25,6 +13,19 @@ internal static class RendererCapabilityValidator {
         HashSet<string> reportedCapabilities = [];
 
         AppendDocumentDiagnostics(diagnostics, reportedCapabilities, layouts.Count, defaultFont, capabilities);
+
+        // 文件屬性與 renderer 相同，取第一個版面
+        if (layouts.Count > 0 && layouts[0].DocumentProperties is { IsEmpty: false }) {
+            AddUnsupportedDiagnostic(
+                diagnostics,
+                reportedCapabilities,
+                capabilities.SupportsDocumentProperties,
+                nameof(RendererCapabilities.SupportsDocumentProperties),
+                "Renderer capability 'SupportsDocumentProperties' is disabled, but the document properties are set.",
+                null,
+                null
+            );
+        }
 
         for (int sheetIndex = 0; sheetIndex < layouts.Count; sheetIndex++) {
             AppendSheetDiagnostics(diagnostics, reportedCapabilities, layouts[sheetIndex], sheetIndex, capabilities);
@@ -82,6 +83,59 @@ internal static class RendererCapabilityValidator {
                 nameof(RendererCapabilities.SupportsFreezePanes),
                 "Renderer capability 'SupportsFreezePanes' is disabled, "
                 + $"but sheet '{layout.SheetName}' uses freeze panes.",
+                null,
+                sheetSource
+            );
+        }
+
+        if (layout.RowOutlineLevels.Values.Any(x => x > 0)) {
+            AddUnsupportedDiagnostic(
+                diagnostics,
+                reportedCapabilities,
+                capabilities.SupportsRowOutlines,
+                nameof(RendererCapabilities.SupportsRowOutlines),
+                "Renderer capability 'SupportsRowOutlines' is disabled, "
+                + $"but sheet '{layout.SheetName}' uses row outlines.",
+                null,
+                sheetSource
+            );
+        }
+
+        PageSettings pageSettings = layout.PageSettings;
+        if (pageSettings.Header.FormatCode.Length > 0 || pageSettings.Footer.FormatCode.Length > 0) {
+            AddUnsupportedDiagnostic(
+                diagnostics,
+                reportedCapabilities,
+                capabilities.SupportsHeaderFooter,
+                nameof(RendererCapabilities.SupportsHeaderFooter),
+                "Renderer capability 'SupportsHeaderFooter' is disabled, "
+                + $"but sheet '{layout.SheetName}' uses a page header or footer.",
+                null,
+                sheetSource
+            );
+        }
+
+        if (UsesPageMargins(pageSettings)) {
+            AddUnsupportedDiagnostic(
+                diagnostics,
+                reportedCapabilities,
+                capabilities.SupportsPageMargins,
+                nameof(RendererCapabilities.SupportsPageMargins),
+                "Renderer capability 'SupportsPageMargins' is disabled, "
+                + $"but sheet '{layout.SheetName}' uses page margins or horizontal centering.",
+                null,
+                sheetSource
+            );
+        }
+
+        if (layout.PrintArea.HasValue) {
+            AddUnsupportedDiagnostic(
+                diagnostics,
+                reportedCapabilities,
+                capabilities.SupportsPrintArea,
+                nameof(RendererCapabilities.SupportsPrintArea),
+                "Renderer capability 'SupportsPrintArea' is disabled, "
+                + $"but sheet '{layout.SheetName}' uses a print area.",
                 null,
                 sheetSource
             );
@@ -193,6 +247,37 @@ internal static class RendererCapabilityValidator {
                 );
             }
 
+            if (cell.ImageGenerator is not null) {
+                AddUnsupportedDiagnostic(
+                    diagnostics,
+                    reportedCapabilities,
+                    capabilities.SupportsImages,
+                    nameof(RendererCapabilities.SupportsImages),
+                    "Renderer capability 'SupportsImages' is disabled, "
+                    + $"but sheet '{layout.SheetName}' uses images.",
+                    range,
+                    cellSource
+                );
+            }
+
+            // 判定框線需要呼叫 CellStyleGenerator，只在尚未回報且 renderer 不支援時呼叫
+            if (!capabilities.SupportsCellBorderSides
+                && !reportedCapabilities.Contains(nameof(RendererCapabilities.SupportsCellBorderSides))
+                && cell.CellStyleGenerator is not null
+                && UsesCellBorderSides(cell.GetCellStyle())
+            ) {
+                AddUnsupportedDiagnostic(
+                    diagnostics,
+                    reportedCapabilities,
+                    false,
+                    nameof(RendererCapabilities.SupportsCellBorderSides),
+                    "Renderer capability 'SupportsCellBorderSides' is disabled, "
+                    + $"but sheet '{layout.SheetName}' uses per-side borders or border colors.",
+                    range,
+                    cellSource
+                );
+            }
+
             if (cell.CellStyleGenerator is not null) {
                 AddUnsupportedDiagnostic(
                     diagnostics,
@@ -227,6 +312,22 @@ internal static class RendererCapabilityValidator {
             range,
             source
         ));
+    }
+
+    private static bool UsesPageMargins(PageSettings settings) {
+        return settings.TopMargin.HasValue
+            || settings.BottomMargin.HasValue
+            || settings.LeftMargin.HasValue
+            || settings.RightMargin.HasValue
+            || settings.IsHorizontallyCentered;
+    }
+
+    private static bool UsesCellBorderSides(CellStyle style) {
+        return style.TopBorderStyle.HasValue
+            || style.BottomBorderStyle.HasValue
+            || style.LeftBorderStyle.HasValue
+            || style.RightBorderStyle.HasValue
+            || !style.BorderColor.IsEmpty;
     }
 
     private static bool UsesPageSettings(SheetLayout layout) {

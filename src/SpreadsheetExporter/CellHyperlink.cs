@@ -2,7 +2,8 @@ namespace CloudyWing.SpreadsheetExporter;
 
 /// <summary>
 /// Represents the target of a cell hyperlink. The hierarchy is closed: use <see cref="ExternalHyperlink"/> for an
-/// external address or <see cref="WorkbookHyperlink"/> for a location inside the same workbook.
+/// external address, <see cref="WorkbookHyperlink"/> for a location inside the same workbook, or
+/// <see cref="AnchorHyperlink"/> for a cell that declares an anchor name.
 /// </summary>
 /// <remarks>
 /// Instances are immutable and can be shared by multiple cells.

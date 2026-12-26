@@ -49,6 +49,25 @@ public static class LayoutDiagnosticCodes {
     public const string TooManyPageBreaks = "SE-LAYOUT-008";
 
     /// <summary>
+    /// Indicates that an anchor hyperlink cannot be resolved. Either no cell in the document declares the anchor,
+    /// or the declaring cell is outside the worksheet or on a sheet with a blank name.
+    /// Exporting such a document throws <see cref="Exceptions.SpreadsheetLayoutException"/>.
+    /// </summary>
+    public const string AnchorNotFound = "SE-LAYOUT-009";
+
+    /// <summary>
+    /// Indicates that an anchor name is declared more than once in the document. Anchor names are compared
+    /// case-sensitively. Exporting such a document throws <see cref="Exceptions.SpreadsheetLayoutException"/>.
+    /// </summary>
+    public const string DuplicateAnchor = "SE-LAYOUT-010";
+
+    /// <summary>
+    /// Indicates that the format code of a page header or footer is longer than 255 characters.
+    /// Exporting a document that contains such a sheet throws <see cref="Exceptions.SpreadsheetLayoutException"/>.
+    /// </summary>
+    public const string HeaderFooterTooLong = "SE-LAYOUT-011";
+
+    /// <summary>
     /// Indicates that the renderer does not support a feature used by the document.
     /// </summary>
     public const string UnsupportedRendererCapability = "SE-RENDERER-001";

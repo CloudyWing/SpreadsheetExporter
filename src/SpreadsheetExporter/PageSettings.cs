@@ -43,4 +43,79 @@ public class PageSettings {
             field = value;
         }
     }
+
+    /// <summary>
+    /// Gets the page header. The default is empty.
+    /// </summary>
+    public PageHeaderFooter Header { get; } = new();
+
+    /// <summary>
+    /// Gets the page footer. The default is empty.
+    /// </summary>
+    public PageHeaderFooter Footer { get; } = new();
+
+    /// <summary>
+    /// Gets or sets the top page margin in inches.
+    /// </summary>
+    /// <value>
+    /// The margin, or <see langword="null"/> to use the renderer default. The default is <see langword="null"/>.
+    /// </value>
+    /// <exception cref="ArgumentOutOfRangeException">The value is negative, not a number, or infinite.</exception>
+    public double? TopMargin {
+        get;
+        set => field = ValidateMargin(value, nameof(TopMargin));
+    }
+
+    /// <summary>
+    /// Gets or sets the bottom page margin in inches.
+    /// </summary>
+    /// <value>
+    /// The margin, or <see langword="null"/> to use the renderer default. The default is <see langword="null"/>.
+    /// </value>
+    /// <exception cref="ArgumentOutOfRangeException">The value is negative, not a number, or infinite.</exception>
+    public double? BottomMargin {
+        get;
+        set => field = ValidateMargin(value, nameof(BottomMargin));
+    }
+
+    /// <summary>
+    /// Gets or sets the left page margin in inches.
+    /// </summary>
+    /// <value>
+    /// The margin, or <see langword="null"/> to use the renderer default. The default is <see langword="null"/>.
+    /// </value>
+    /// <exception cref="ArgumentOutOfRangeException">The value is negative, not a number, or infinite.</exception>
+    public double? LeftMargin {
+        get;
+        set => field = ValidateMargin(value, nameof(LeftMargin));
+    }
+
+    /// <summary>
+    /// Gets or sets the right page margin in inches.
+    /// </summary>
+    /// <value>
+    /// The margin, or <see langword="null"/> to use the renderer default. The default is <see langword="null"/>.
+    /// </value>
+    /// <exception cref="ArgumentOutOfRangeException">The value is negative, not a number, or infinite.</exception>
+    public double? RightMargin {
+        get;
+        set => field = ValidateMargin(value, nameof(RightMargin));
+    }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the sheet is centered horizontally on the printed page.
+    /// </summary>
+    /// <value>
+    /// <see langword="true"/> to center the sheet horizontally; otherwise, <see langword="false"/>.
+    /// The default is <see langword="false"/>.
+    /// </value>
+    public bool IsHorizontallyCentered { get; set; }
+
+    private static double? ValidateMargin(double? value, string propertyName) {
+        return value is double margin && (!double.IsFinite(margin) || margin < 0)
+            ? throw new ArgumentOutOfRangeException(
+                propertyName, margin, $"{propertyName} must be a finite number greater than or equal to 0."
+            )
+            : value;
+    }
 }

@@ -24,7 +24,7 @@ public class MergedTemplateJsonParser : ITemplateJsonParserWithContext {
 
         List<ISheetTemplate> templates = [];
 
-        if (!element.TryGetPropertyIgnoreCase("Templates", out JsonElement templatesElement)) {
+        if (!element.TryGetPropertyIgnoreCase("Templates", context, out JsonElement templatesElement)) {
             return new MergedTemplate(templates);
         }
 
@@ -46,13 +46,13 @@ public class MergedTemplateJsonParser : ITemplateJsonParserWithContext {
             throw JsonParseExceptionFactory.InvalidType(templateContext, "a JSON object");
         }
 
-        if (!templateElement.TryGetPropertyIgnoreCase("Type", out JsonElement typeElement)) {
+        if (!templateElement.TryGetPropertyIgnoreCase("Type", templateContext, out JsonElement typeElement)) {
             throw JsonParseExceptionFactory.MissingRequiredProperty(templateContext.Property("Type"));
         }
 
         // 子模板的邊界在串接後消失，無法對應到分頁列號，因此只支援直接加入工作表的模板
         if (templateElement.TryGetPropertyIgnoreCase(
-                JsonPropertyNames.StartsOnNewPage, out JsonElement startsOnNewPageElement
+                JsonPropertyNames.StartsOnNewPage, templateContext, out JsonElement startsOnNewPageElement
             )
             && startsOnNewPageElement.ValueKind != JsonValueKind.Null
         ) {

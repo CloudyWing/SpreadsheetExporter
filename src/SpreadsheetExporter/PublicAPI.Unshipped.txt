@@ -49,3 +49,111 @@ CloudyWing.SpreadsheetExporter.SheetLayout.RepeatHeaderRows.get -> CloudyWing.Sp
 CloudyWing.SpreadsheetExporter.SheetDefinition.AddTemplate(CloudyWing.SpreadsheetExporter.Templates.ISheetTemplate! template, bool startsOnNewPage) -> CloudyWing.SpreadsheetExporter.SheetDefinition!
 CloudyWing.SpreadsheetExporter.SheetLayout.PageBreakRows.get -> System.Collections.Generic.IReadOnlyList<int>!
 const CloudyWing.SpreadsheetExporter.LayoutDiagnosticCodes.TooManyPageBreaks = "SE-LAYOUT-008" -> string!
+CloudyWing.SpreadsheetExporter.RendererCapabilities.SupportsCellBorderSides.init -> void
+CloudyWing.SpreadsheetExporter.RendererCapabilities.SupportsCellBorderSides.get -> bool
+CloudyWing.SpreadsheetExporter.CellStyle.TopBorderStyle.init -> void
+CloudyWing.SpreadsheetExporter.CellStyle.TopBorderStyle.get -> CloudyWing.SpreadsheetExporter.BorderLineStyle?
+CloudyWing.SpreadsheetExporter.CellStyle.BottomBorderStyle.init -> void
+CloudyWing.SpreadsheetExporter.CellStyle.LeftBorderStyle.get -> CloudyWing.SpreadsheetExporter.BorderLineStyle?
+CloudyWing.SpreadsheetExporter.CellStyle.BottomBorderStyle.get -> CloudyWing.SpreadsheetExporter.BorderLineStyle?
+CloudyWing.SpreadsheetExporter.CellStyle.LeftBorderStyle.init -> void
+CloudyWing.SpreadsheetExporter.CellStyle.RightBorderStyle.get -> CloudyWing.SpreadsheetExporter.BorderLineStyle?
+CloudyWing.SpreadsheetExporter.CellStyle.BorderColor.get -> System.Drawing.Color
+CloudyWing.SpreadsheetExporter.CellStyle.BorderColor.init -> void
+CloudyWing.SpreadsheetExporter.CellStyle.RightBorderStyle.init -> void
+CloudyWing.SpreadsheetExporter.OutlineSummaryPosition.Below = 0 -> CloudyWing.SpreadsheetExporter.OutlineSummaryPosition
+CloudyWing.SpreadsheetExporter.OutlineSummaryPosition.Above = 1 -> CloudyWing.SpreadsheetExporter.OutlineSummaryPosition
+CloudyWing.SpreadsheetExporter.OutlineSummaryPosition
+CloudyWing.SpreadsheetExporter.RendererCapabilities.SupportsRowOutlines.get -> bool
+CloudyWing.SpreadsheetExporter.RendererCapabilities.SupportsRowOutlines.init -> void
+CloudyWing.SpreadsheetExporter.Templates.TemplateLayout.RowOutlineLevels.get -> System.Collections.Generic.IReadOnlyDictionary<int, int>!
+CloudyWing.SpreadsheetExporter.SheetDefinition.OutlineSummaryPosition.get -> CloudyWing.SpreadsheetExporter.OutlineSummaryPosition
+CloudyWing.SpreadsheetExporter.SheetDefinition.OutlineSummaryPosition.set -> void
+CloudyWing.SpreadsheetExporter.Templates.TemplateLayout.RowOutlineLevels.init -> void
+CloudyWing.SpreadsheetExporter.SheetLayout.OutlineSummaryPosition.get -> CloudyWing.SpreadsheetExporter.OutlineSummaryPosition
+CloudyWing.SpreadsheetExporter.SheetLayout.RowOutlineLevels.get -> System.Collections.Generic.IReadOnlyDictionary<int, int>!
+CloudyWing.SpreadsheetExporter.SheetDefinition.SetOutlineSummaryPosition(CloudyWing.SpreadsheetExporter.OutlineSummaryPosition position) -> CloudyWing.SpreadsheetExporter.SheetDefinition!
+CloudyWing.SpreadsheetExporter.Templates.RecordSet.RecordSetTemplate<T>.RecordOutlineLevelSelector.get -> System.Func<T, int>?
+CloudyWing.SpreadsheetExporter.Templates.RecordSet.RecordSetTemplate<T>.RecordOutlineLevelSelector.set -> void
+CloudyWing.SpreadsheetExporter.AnchorHyperlink
+const CloudyWing.SpreadsheetExporter.LayoutDiagnosticCodes.AnchorNotFound = "SE-LAYOUT-009" -> string!
+const CloudyWing.SpreadsheetExporter.LayoutDiagnosticCodes.DuplicateAnchor = "SE-LAYOUT-010" -> string!
+CloudyWing.SpreadsheetExporter.AnchorHyperlink.AnchorHyperlink(string! anchorName, string? tooltip = null) -> void
+CloudyWing.SpreadsheetExporter.Cell.AnchorName.get -> string?
+CloudyWing.SpreadsheetExporter.Cell.AnchorName.set -> void
+CloudyWing.SpreadsheetExporter.AnchorHyperlink.AnchorName.get -> string!
+CloudyWing.SpreadsheetExporter.Templates.RecordSet.RecordSetTemplate<T>.RecordAnchorNameSelector.get -> System.Func<T, string?>?
+CloudyWing.SpreadsheetExporter.Templates.RecordSet.RecordSetTemplate<T>.RecordAnchorNameSelector.set -> void
+CloudyWing.SpreadsheetExporter.CellImageFormat
+CloudyWing.SpreadsheetExporter.CellImageFormat.Png = 0 -> CloudyWing.SpreadsheetExporter.CellImageFormat
+CloudyWing.SpreadsheetExporter.CellImageFormat.Jpeg = 1 -> CloudyWing.SpreadsheetExporter.CellImageFormat
+CloudyWing.SpreadsheetExporter.CellImage
+CloudyWing.SpreadsheetExporter.Cell.ImageGenerator.set -> void
+CloudyWing.SpreadsheetExporter.Cell.ImageGenerator.get -> CloudyWing.SpreadsheetExporter.CellGenerator<CloudyWing.SpreadsheetExporter.CellImage?>?
+CloudyWing.SpreadsheetExporter.CellImage.CellImage(byte[]! content) -> void
+CloudyWing.SpreadsheetExporter.CellImage.Width.get -> int?
+CloudyWing.SpreadsheetExporter.RendererCapabilities.SupportsImages.get -> bool
+CloudyWing.SpreadsheetExporter.RendererCapabilities.SupportsImages.init -> void
+CloudyWing.SpreadsheetExporter.Cell.GetImage() -> CloudyWing.SpreadsheetExporter.CellImage?
+CloudyWing.SpreadsheetExporter.CellImage.Height.get -> int?
+CloudyWing.SpreadsheetExporter.CellImage.OffsetX.get -> int
+CloudyWing.SpreadsheetExporter.CellImage.Width.init -> void
+CloudyWing.SpreadsheetExporter.CellImage.Height.init -> void
+CloudyWing.SpreadsheetExporter.CellImage.OffsetX.init -> void
+CloudyWing.SpreadsheetExporter.CellImage.OffsetY.get -> int
+CloudyWing.SpreadsheetExporter.CellImage.OffsetY.init -> void
+CloudyWing.SpreadsheetExporter.CellImage.OriginalHeight.get -> int
+CloudyWing.SpreadsheetExporter.CellImage.RenderedWidth.get -> int
+CloudyWing.SpreadsheetExporter.CellImage.RenderedHeight.get -> int
+CloudyWing.SpreadsheetExporter.CellImage.OriginalWidth.get -> int
+CloudyWing.SpreadsheetExporter.CellImage.Format.get -> CloudyWing.SpreadsheetExporter.CellImageFormat
+CloudyWing.SpreadsheetExporter.CellImage.Content.get -> System.ReadOnlyMemory<byte>
+const CloudyWing.SpreadsheetExporter.LayoutDiagnosticCodes.HeaderFooterTooLong = "SE-LAYOUT-011" -> string!
+CloudyWing.SpreadsheetExporter.HeaderFooterSection
+CloudyWing.SpreadsheetExporter.PageHeaderFooter
+CloudyWing.SpreadsheetExporter.PageHeaderFooter.Left.get -> CloudyWing.SpreadsheetExporter.HeaderFooterSection!
+CloudyWing.SpreadsheetExporter.PageHeaderFooter.Center.get -> CloudyWing.SpreadsheetExporter.HeaderFooterSection!
+CloudyWing.SpreadsheetExporter.PageHeaderFooter.Right.get -> CloudyWing.SpreadsheetExporter.HeaderFooterSection!
+CloudyWing.SpreadsheetExporter.HeaderFooterSection.FormatCode.get -> string!
+CloudyWing.SpreadsheetExporter.PageHeaderFooter.FormatCode.get -> string!
+CloudyWing.SpreadsheetExporter.RendererCapabilities.SupportsPageMargins.get -> bool
+CloudyWing.SpreadsheetExporter.RendererCapabilities.SupportsHeaderFooter.get -> bool
+CloudyWing.SpreadsheetExporter.RendererCapabilities.SupportsHeaderFooter.init -> void
+CloudyWing.SpreadsheetExporter.RendererCapabilities.SupportsPageMargins.init -> void
+CloudyWing.SpreadsheetExporter.PageSettings.Footer.get -> CloudyWing.SpreadsheetExporter.PageHeaderFooter!
+CloudyWing.SpreadsheetExporter.PageSettings.Header.get -> CloudyWing.SpreadsheetExporter.PageHeaderFooter!
+CloudyWing.SpreadsheetExporter.PageSettings.TopMargin.set -> void
+CloudyWing.SpreadsheetExporter.PageSettings.BottomMargin.get -> double?
+CloudyWing.SpreadsheetExporter.PageSettings.BottomMargin.set -> void
+CloudyWing.SpreadsheetExporter.PageSettings.TopMargin.get -> double?
+CloudyWing.SpreadsheetExporter.PageSettings.LeftMargin.get -> double?
+CloudyWing.SpreadsheetExporter.PageSettings.LeftMargin.set -> void
+CloudyWing.SpreadsheetExporter.PageSettings.RightMargin.get -> double?
+CloudyWing.SpreadsheetExporter.PageSettings.IsHorizontallyCentered.get -> bool
+CloudyWing.SpreadsheetExporter.PageSettings.IsHorizontallyCentered.set -> void
+CloudyWing.SpreadsheetExporter.PageSettings.RightMargin.set -> void
+CloudyWing.SpreadsheetExporter.HeaderFooterSection.AddText(string! text) -> CloudyWing.SpreadsheetExporter.HeaderFooterSection!
+CloudyWing.SpreadsheetExporter.HeaderFooterSection.AddTotalPages() -> CloudyWing.SpreadsheetExporter.HeaderFooterSection!
+CloudyWing.SpreadsheetExporter.HeaderFooterSection.AddPageNumber() -> CloudyWing.SpreadsheetExporter.HeaderFooterSection!
+CloudyWing.SpreadsheetExporter.HeaderFooterSection.Clear() -> CloudyWing.SpreadsheetExporter.HeaderFooterSection!
+CloudyWing.SpreadsheetExporter.DocumentProperties
+CloudyWing.SpreadsheetExporter.DocumentProperties.DocumentProperties() -> void
+CloudyWing.SpreadsheetExporter.DocumentProperties.Title.get -> string?
+CloudyWing.SpreadsheetExporter.DocumentProperties.Title.set -> void
+CloudyWing.SpreadsheetExporter.DocumentProperties.Author.get -> string?
+CloudyWing.SpreadsheetExporter.DocumentProperties.Author.set -> void
+CloudyWing.SpreadsheetExporter.DocumentProperties.Company.get -> string?
+CloudyWing.SpreadsheetExporter.DocumentProperties.Company.set -> void
+CloudyWing.SpreadsheetExporter.DocumentProperties.Subject.set -> void
+CloudyWing.SpreadsheetExporter.DocumentProperties.Subject.get -> string?
+CloudyWing.SpreadsheetExporter.RendererCapabilities.SupportsDocumentProperties.get -> bool
+CloudyWing.SpreadsheetExporter.RendererCapabilities.SupportsDocumentProperties.init -> void
+CloudyWing.SpreadsheetExporter.SpreadsheetDocument.Properties.get -> CloudyWing.SpreadsheetExporter.DocumentProperties!
+CloudyWing.SpreadsheetExporter.SpreadsheetDocument.ConfigureProperties(System.Action<CloudyWing.SpreadsheetExporter.DocumentProperties!>! configure) -> CloudyWing.SpreadsheetExporter.SpreadsheetDocument!
+CloudyWing.SpreadsheetExporter.SheetLayout.DocumentProperties.get -> CloudyWing.SpreadsheetExporter.DocumentProperties?
+CloudyWing.SpreadsheetExporter.RendererCapabilities.SupportsPrintArea.get -> bool
+CloudyWing.SpreadsheetExporter.RendererCapabilities.SupportsPrintArea.init -> void
+CloudyWing.SpreadsheetExporter.SheetDefinition.PrintArea.get -> CloudyWing.SpreadsheetExporter.CellRange?
+CloudyWing.SpreadsheetExporter.SheetDefinition.PrintArea.set -> void
+CloudyWing.SpreadsheetExporter.SheetDefinition.SetPrintArea(CloudyWing.SpreadsheetExporter.CellRange range) -> CloudyWing.SpreadsheetExporter.SheetDefinition!
+CloudyWing.SpreadsheetExporter.SheetLayout.PrintArea.get -> CloudyWing.SpreadsheetExporter.CellRange?

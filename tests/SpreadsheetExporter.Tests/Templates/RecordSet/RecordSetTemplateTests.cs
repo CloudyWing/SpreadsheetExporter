@@ -330,5 +330,61 @@ namespace CloudyWing.SpreadsheetExporter.Tests.Templates.RecordSet {
 
             public byte[] Render(IEnumerable<SheetLayout> layouts) => [];
         }
+
+        [Test]
+        public void GetLayout_WithoutOutlineLevelSelector_ShouldHaveNoRowOutlineLevels() {
+            template.Columns.Add("Id", x => x.Id);
+
+            Assert.That(template.GetLayout().RowOutlineLevels, Is.Empty);
+        }
+
+        [Test]
+        public void GetLayout_WithOutlineLevelSelector_ShouldSkipHeaderRowsAndLevelZero() {
+            template.Columns.Add("Group");
+            template.Columns.GetLastColumn().ChildColumns.Add("Id", x => x.Id);
+            template.RecordOutlineLevelSelector = x => x.Id;
+
+            TemplateLayout layout = template.GetLayout();
+
+            Assert.That(
+                layout.RowOutlineLevels,
+                Is.EquivalentTo(new Dictionary<int, int> { [3] = 1, [4] = 2 })
+            );
+        }
+
+        [Test]
+        public void GetLayout_WithOutlineLevelSelectorAndNoRecords_ShouldHaveNoRowOutlineLevels() {
+            RecordSetTemplate<Record> sut = new([]) { RecordOutlineLevelSelector = _ => 1 };
+            sut.Columns.Add("Id", x => x.Id);
+
+            Assert.That(sut.GetLayout().RowOutlineLevels, Is.Empty);
+        }
+
+        [TestCase(-1)]
+        [TestCase(8)]
+        public void GetLayout_OutlineLevelOutOfRange_ShouldThrowWithRecordIndexAndLevel(int level) {
+            template.Columns.Add("Id", x => x.Id);
+            template.RecordOutlineLevelSelector = x => x.Id == 2 ? level : 0;
+
+            Assert.That(
+                () => template.GetLayout(),
+                Throws.TypeOf<ArgumentOutOfRangeException>()
+                    .With.Message.Contains("record 2")
+                    .And.Property(nameof(ArgumentOutOfRangeException.ActualValue)).EqualTo(level)
+            );
+        }
+
+        [Test]
+        public void GetLayout_WithAnchorNameSelector_ShouldMarkTheFirstCellOfEachRecord() {
+            template.Columns.Add("Id", x => x.Id).Add("Copy", x => x.Id);
+            template.RecordAnchorNameSelector = x => $"r{x.Id}";
+
+            TemplateLayout layout = template.GetLayout();
+
+            Assert.That(
+                layout.Cells.Where(x => x.AnchorName is not null).Select(x => (x.Point.X, x.Point.Y, x.AnchorName)),
+                Is.EqualTo(new[] { (0, 1, "r0"), (0, 2, "r1"), (0, 3, "r2") })
+            );
+        }
     }
 }

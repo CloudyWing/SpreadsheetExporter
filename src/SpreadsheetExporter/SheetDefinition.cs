@@ -72,6 +72,14 @@ public class SheetDefinition {
     public Point? FreezePanes { get; set; }
 
     /// <summary>
+    /// Gets or sets where the summary row of a row group is located. The setting applies to the whole sheet.
+    /// </summary>
+    /// <value>
+    /// The summary row position. Default is <see cref="OutlineSummaryPosition.Below"/>.
+    /// </value>
+    public OutlineSummaryPosition OutlineSummaryPosition { get; set; }
+
+    /// <summary>
     /// Gets or sets a value indicating whether auto filter is enabled for the data range.
     /// </summary>
     /// <value><see langword="true"/> to enable auto filter; otherwise, <see langword="false"/>. Default is <see langword="false"/>.</value>
@@ -100,6 +108,16 @@ public class SheetDefinition {
     /// The rows are used only when <see cref="IsRepeatHeaderRowsEnabled"/> is <see langword="true"/>.
     /// </value>
     public RowRange? RepeatHeaderRows { get; set; }
+
+    /// <summary>
+    /// Gets or sets the zero-based range to print. The setting does not change what is shown on screen.
+    /// </summary>
+    /// <value>
+    /// The print area, or <see langword="null"/> to print the whole sheet. Default is <see langword="null"/>.
+    /// Repeat header rows above the range are still printed on every page. An invalid range is reported by
+    /// the layout diagnostics (<see cref="LayoutDiagnosticCodes.InvalidCellRange"/>) and is not applied by the renderer.
+    /// </value>
+    public CellRange? PrintArea { get; set; }
 
     /// <summary>
     /// Gets a dictionary of arbitrary metadata for renderer-specific extensions.
@@ -163,6 +181,16 @@ public class SheetDefinition {
     }
 
     /// <summary>
+    /// Sets where the summary row of a row group is located.
+    /// </summary>
+    /// <param name="position">The summary row position.</param>
+    /// <returns>The current <see cref="SheetDefinition"/> instance.</returns>
+    public SheetDefinition SetOutlineSummaryPosition(OutlineSummaryPosition position) {
+        OutlineSummaryPosition = position;
+        return this;
+    }
+
+    /// <summary>
     /// Sets a value indicating whether auto filter is enabled for this sheet.
     /// </summary>
     /// <param name="enabled">Whether to enable auto filter.</param>
@@ -201,6 +229,16 @@ public class SheetDefinition {
     public SheetDefinition SetRepeatHeaderRows(RowRange rows) {
         RepeatHeaderRows = rows;
         IsRepeatHeaderRowsEnabled = true;
+        return this;
+    }
+
+    /// <summary>
+    /// Sets the range to print for this sheet.
+    /// </summary>
+    /// <param name="range">The zero-based range to print.</param>
+    /// <returns>The current <see cref="SheetDefinition"/> instance.</returns>
+    public SheetDefinition SetPrintArea(CellRange range) {
+        PrintArea = range;
         return this;
     }
 

@@ -27,7 +27,7 @@ public class RecordSetTemplateJsonParser : ITemplateJsonParserWithContext {
         RecordSetTemplate<IDictionary<string, object?>> template = new([]);
 
         if (element.TryGetPropertyIgnoreCase(
-            nameof(RecordSetTemplate<>.HeaderHeight), out JsonElement headerHeightElement
+            nameof(RecordSetTemplate<>.HeaderHeight), context, out JsonElement headerHeightElement
         )
             && headerHeightElement.ValueKind != JsonValueKind.Null
         ) {
@@ -37,7 +37,7 @@ public class RecordSetTemplateJsonParser : ITemplateJsonParserWithContext {
         }
 
         if (element.TryGetPropertyIgnoreCase(
-            nameof(RecordSetTemplate<>.RecordHeight), out JsonElement recordHeightElement
+            nameof(RecordSetTemplate<>.RecordHeight), context, out JsonElement recordHeightElement
         )
             && recordHeightElement.ValueKind != JsonValueKind.Null
         ) {
@@ -47,7 +47,9 @@ public class RecordSetTemplateJsonParser : ITemplateJsonParserWithContext {
         }
 
         template.Columns.Clear();
-        if (element.TryGetPropertyIgnoreCase(nameof(RecordSetTemplate<>.Columns), out JsonElement columnsElement)) {
+        if (element.TryGetPropertyIgnoreCase(
+            nameof(RecordSetTemplate<>.Columns), context, out JsonElement columnsElement
+        )) {
             JsonParseContext columnsContext = context.Property(nameof(RecordSetTemplate<>.Columns));
             if (columnsElement.ValueKind != JsonValueKind.Array) {
                 throw JsonParseExceptionFactory.InvalidType(columnsContext, "an array");
@@ -56,7 +58,7 @@ public class RecordSetTemplateJsonParser : ITemplateJsonParserWithContext {
             ParseColumns(columnsElement, template.Columns, columnsContext);
         }
 
-        if (element.TryGetPropertyIgnoreCase("Records", out JsonElement recordsElement)) {
+        if (element.TryGetPropertyIgnoreCase("Records", context, out JsonElement recordsElement)) {
             JsonParseContext recordsContext = context.Property("Records");
             if (recordsElement.ValueKind != JsonValueKind.Array) {
                 throw JsonParseExceptionFactory.InvalidType(recordsContext, "an array");
@@ -100,7 +102,9 @@ public class RecordSetTemplateJsonParser : ITemplateJsonParserWithContext {
         );
 
         GeneratorColumn<IDictionary<string, object?>> column = new() {
-            HeaderText = columnElement.TryGetPropertyIgnoreCase("HeaderText", out JsonElement headerTextElement)
+            HeaderText = columnElement.TryGetPropertyIgnoreCase(
+                "HeaderText", columnContext, out JsonElement headerTextElement
+            )
                 ? headerTextElement.GetStringValue(columnContext.Property("HeaderText"))
                 : null,
             HeaderStyle = headerStyle ?? SpreadsheetManager.DefaultCellStyles.HeaderStyle
@@ -110,7 +114,7 @@ public class RecordSetTemplateJsonParser : ITemplateJsonParserWithContext {
         column.FieldStyleGenerator = context => resolvedFieldStyle;
 
         DataValidation? dataValidation = columnElement.TryGetPropertyIgnoreCase(
-            "DataValidation", out JsonElement dataValidationElement
+            "DataValidation", columnContext, out JsonElement dataValidationElement
         )
             ? JsonDataValidationParser.Parse(dataValidationElement, columnContext.Property("DataValidation"))
             : null;
@@ -118,16 +122,22 @@ public class RecordSetTemplateJsonParser : ITemplateJsonParserWithContext {
             column.FieldDataValidationGenerator = context => dataValidation;
         }
 
-        CellHyperlink? hyperlink = columnElement.TryGetPropertyIgnoreCase("Hyperlink", out JsonElement hyperlinkElement)
+        CellHyperlink? hyperlink = columnElement.TryGetPropertyIgnoreCase(
+            "Hyperlink", columnContext, out JsonElement hyperlinkElement
+        )
             ? JsonHyperlinkParser.Parse(hyperlinkElement, columnContext.Property("Hyperlink"))
             : null;
         if (hyperlink is not null) {
             column.FieldHyperlinkGenerator = context => hyperlink;
         }
 
-        bool hasFieldKey = columnElement.TryGetPropertyIgnoreCase("FieldKey", out JsonElement fieldKeyElement);
-        bool hasFormula = columnElement.TryGetPropertyIgnoreCase("Formula", out JsonElement formulaElement);
-        bool hasValue = columnElement.TryGetPropertyIgnoreCase("Value", out JsonElement valueElement);
+        bool hasFieldKey = columnElement.TryGetPropertyIgnoreCase(
+            "FieldKey", columnContext, out JsonElement fieldKeyElement
+        );
+        bool hasFormula = columnElement.TryGetPropertyIgnoreCase(
+            "Formula", columnContext, out JsonElement formulaElement
+        );
+        bool hasValue = columnElement.TryGetPropertyIgnoreCase("Value", columnContext, out JsonElement valueElement);
 
         if (hasFieldKey && hasValue) {
             throw JsonParseExceptionFactory.InvalidOperation(
@@ -158,7 +168,7 @@ public class RecordSetTemplateJsonParser : ITemplateJsonParserWithContext {
             column.FieldValueGenerator = context => value;
         }
 
-        if (columnElement.TryGetPropertyIgnoreCase("Children", out JsonElement childrenElement)) {
+        if (columnElement.TryGetPropertyIgnoreCase("Children", columnContext, out JsonElement childrenElement)) {
             JsonParseContext childrenContext = columnContext.Property("Children");
             if (childrenElement.ValueKind != JsonValueKind.Array) {
                 throw JsonParseExceptionFactory.InvalidType(childrenContext, "an array");

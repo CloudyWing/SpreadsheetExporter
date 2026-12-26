@@ -98,10 +98,16 @@ internal sealed class JsonSchemaValidationTests {
     [TestCase("""[ { "PageSettings": { "FitToPagesWide": 1 }, "Templates": [] } ]""")]
     [TestCase("""[ { "PageSettings": { "FitToPagesWide": "2" }, "Templates": [] } ]""")]
     [TestCase("""[ { "PageSettings": { "FitToPagesWide": null }, "Templates": [] } ]""")]
+    [TestCase("""[ { "PageSettings": { "TopMargin": 0, "BottomMargin": "1.5", "LeftMargin": null, "IsHorizontallyCentered": true }, "Templates": [] } ]""")]
+    [TestCase("""[ { "PageSettings": { "Header": { "Left": "A", "Center": null }, "Footer": null }, "Templates": [] } ]""")]
+    [TestCase("""[ { "PageSettings": { "Footer": { "Right": [ "p", { "Field": "PageNumber" }, { "Field": "totalpages" } ] } }, "Templates": [] } ]""")]
     [TestCase("""[ { "IsRepeatHeaderRowsEnabled": true, "Templates": [] } ]""")]
     [TestCase("""[ { "RepeatHeaderRows": { "Row": 0, "RowSpan": 2 }, "Templates": [] } ]""")]
     [TestCase("""[ { "RepeatHeaderRows": { "Row": "1", "RowSpan": "2" }, "Templates": [] } ]""")]
     [TestCase("""[ { "RepeatHeaderRows": null, "Templates": [] } ]""")]
+    [TestCase("""[ { "PrintArea": { "Row": 0, "Column": 0, "RowSpan": 120, "ColumnSpan": 4 }, "Templates": [] } ]""")]
+    [TestCase("""[ { "PrintArea": { "Row": "0", "Column": "0", "RowSpan": "2", "ColumnSpan": "4" }, "Templates": [] } ]""")]
+    [TestCase("""[ { "PrintArea": null, "Templates": [] } ]""")]
     [TestCase("""[ { "Templates": [ { "Type": "Grid", "StartsOnNewPage": true, "Rows": [] } ] } ]""")]
     [TestCase("""[ { "Templates": [ { "Type": "Grid", "StartsOnNewPage": "false", "Rows": [] } ] } ]""")]
     [TestCase("""[ { "Templates": [ { "Type": "RecordSet", "StartsOnNewPage": true, "Columns": [], "Records": [] } ] } ]""")]
@@ -119,15 +125,51 @@ internal sealed class JsonSchemaValidationTests {
 
     [TestCase("""[ { "PageSettings": { "FitToPagesWide": "abc" }, "Templates": [] } ]""")]
     [TestCase("""[ { "PageSettings": { "FitToPagesWide": true }, "Templates": [] } ]""")]
+    [TestCase("""[ { "PageSettings": { "TopMargin": -1 }, "Templates": [] } ]""")]
+    [TestCase("""[ { "PageSettings": { "TopMargin": "-1" }, "Templates": [] } ]""")]
+    [TestCase("""[ { "PageSettings": { "Header": "x" }, "Templates": [] } ]""")]
+    [TestCase("""[ { "PageSettings": { "Header": { "Left": [ {} ] } }, "Templates": [] } ]""")]
+    [TestCase("""[ { "PageSettings": { "Header": { "Left": [ { "Field": "Date" } ] } }, "Templates": [] } ]""")]
     [TestCase("""[ { "RepeatHeaderRows": { "Row": 0 }, "Templates": [] } ]""")]
     [TestCase("""[ { "RepeatHeaderRows": { "RowSpan": 1 }, "Templates": [] } ]""")]
     [TestCase("""[ { "RepeatHeaderRows": true, "Templates": [] } ]""")]
     [TestCase("""[ { "IsRepeatHeaderRowsEnabled": "yes", "Templates": [] } ]""")]
+    [TestCase("""[ { "PrintArea": { "Column": 0, "RowSpan": 1, "ColumnSpan": 1 }, "Templates": [] } ]""")]
+    [TestCase("""[ { "PrintArea": { "Row": 0, "RowSpan": 1, "ColumnSpan": 1 }, "Templates": [] } ]""")]
+    [TestCase("""[ { "PrintArea": { "Row": 0, "Column": 0, "ColumnSpan": 1 }, "Templates": [] } ]""")]
+    [TestCase("""[ { "PrintArea": { "Row": 0, "Column": 0, "RowSpan": 1 }, "Templates": [] } ]""")]
+    [TestCase("""[ { "PrintArea": "A1:D2", "Templates": [] } ]""")]
+    [TestCase("""[ { "PrintArea": [], "Templates": [] } ]""")]
     [TestCase("""[ { "Templates": [ { "Type": "Grid", "StartsOnNewPage": "x", "Rows": [] } ] } ]""")]
     [TestCase("""[ { "Templates": [ { "Type": "Grid", "StartsOnNewPage": 1, "Rows": [] } ] } ]""")]
     [TestCase("""[ { "Templates": [ { "Type": "Merged", "Templates": [ { "Type": "Grid", "StartsOnNewPage": true, "Rows": [] } ] } ] } ]""")]
     [TestCase("""[ { "Templates": [ { "Type": "Merged", "Templates": [ { "Type": "Grid", "StartsOnNewPage": false, "Rows": [] } ] } ] } ]""")]
     public void SpreadsheetExporterSchema_InvalidPrintSettingsJson_ShouldFail(string json) {
+        JsonSchema schema = LoadSchema();
+        using JsonDocument template = JsonDocument.Parse(json);
+
+        EvaluationResults results = schema.Evaluate(template.RootElement, EvaluationOptions);
+
+        Assert.That(results.IsValid, Is.False);
+    }
+
+    [TestCase("""[ { "Styles": { "a": { "TopBorderStyle": "Thin", "BottomBorderStyle": 2 } }, "Templates": [] } ]""")]
+    [TestCase("""[ { "Styles": { "a": { "LeftBorderStyle": null, "RightBorderStyle": "None" } }, "Templates": [] } ]""")]
+    [TestCase("""[ { "Styles": { "a": { "BorderColor": "#1F4E79" } }, "Templates": [] } ]""")]
+    [TestCase("""[ { "Styles": { "a": { "BorderColor": { "R": 1, "G": 2, "B": 3 } } }, "Templates": [] } ]""")]
+    public void SpreadsheetExporterSchema_BorderSideJson_ShouldBeValid(string json) {
+        JsonSchema schema = LoadSchema();
+        using JsonDocument template = JsonDocument.Parse(json);
+
+        EvaluationResults results = schema.Evaluate(template.RootElement, EvaluationOptions);
+
+        Assert.That(results.IsValid, Is.True, CreateFailureMessage(results));
+    }
+
+    [TestCase("""[ { "Styles": { "a": { "TopBorderStyle": true } }, "Templates": [] } ]""")]
+    [TestCase("""[ { "Styles": { "a": { "BorderColor": 5 } }, "Templates": [] } ]""")]
+    [TestCase("""[ { "Styles": { "a": { "BorderColor": { "R": 1 } } }, "Templates": [] } ]""")]
+    public void SpreadsheetExporterSchema_InvalidBorderSideJson_ShouldFail(string json) {
         JsonSchema schema = LoadSchema();
         using JsonDocument template = JsonDocument.Parse(json);
 

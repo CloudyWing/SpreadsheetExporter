@@ -31,6 +31,7 @@ SpreadsheetDocument document = new SpreadsheetDocument(renderer);
 
 | 屬性 | 說明 |
 | --- | --- |
+| `Properties` | 文件屬性，包含 `Title`、`Author`、`Company` 與 `Subject` |
 | `DefaultFont` | 活頁簿的預設字型，對應 Excel 的 Normal 樣式；未指定字型的儲存格使用此字型，Excel 也依此字型換算欄寬的像素寬度。`null` 代表使用 renderer 預設值 |
 | `DefaultSheetName` | 自動產生工作表名稱時使用的前綴（預設值：「工作表」） |
 | `Styles` | 文件層級 named styles，供 JSON template 以 style name 引用 |
@@ -42,6 +43,19 @@ SpreadsheetDocument document = SpreadsheetManager.CreateDocument();
 document.DefaultFont = new CellFont("Calibri", 11);
 document.DefaultSheetName = "Sheet";
 ```
+
+文件屬性可透過 `Properties` 逐一設定，或以 `ConfigureProperties` 一次設定：
+
+```csharp
+document.ConfigureProperties(properties => {
+    properties.Title = "銷售報表";
+    properties.Author = "業務部";
+    properties.Company = "CloudyWing";
+    properties.Subject = "第一季";
+});
+```
+
+值為 `null` 或空字串時不寫入檔案。含有 XML 不允許的字元時拋出 `ArgumentException`。
 
 文件層級 named styles 可透過 `UseStyles(...)` 設定：
 
@@ -124,13 +138,17 @@ try {
 - 活頁簿內超連結的目標工作表是否存在於同一份文件（`SE-LAYOUT-007`），比對時不分大小寫。同一張來源工作表對同一個不存在的目標只回報一次。
 - 自動篩選的指定範圍是否有效（`SE-LAYOUT-001`），超出工作表上限 1,048,576 列或 16,384 欄的範圍也視為無效。
 - 重複標題列的指定範圍是否有效（`SE-LAYOUT-001`），超出工作表上限 1,048,576 列的範圍也視為無效。
+- 列印範圍是否有效（`SE-LAYOUT-001`），超出工作表上限 1,048,576 列或 16,384 欄的範圍也視為無效。
 - 手動分頁數量是否超過工作表上限 1024（`SE-LAYOUT-008`）。
+- `AnchorHyperlink` 指定的錨點是否存在，且所在位置是否有效（`SE-LAYOUT-009`）。所在工作表名稱空白，或欄、列座標超出工作表範圍時視為位置無效。每個使用該連結的儲存格各回報一筆。
+- 錨點名稱是否重複（`SE-LAYOUT-010`），比對時區分大小寫，第一個宣告之後的每個宣告各回報一筆。
+- 頁首或頁尾是否超過 255 字（`SE-LAYOUT-011`），見 [頁首與頁尾](sheet-definition.md#頁首與頁尾)。
 
 診斷代碼定義於 `LayoutDiagnosticCodes`：
 
 | 代碼 | 常數 | 說明 |
 | --- | --- | --- |
-| `SE-LAYOUT-001` | `InvalidCellRange` | 儲存格 range、自動篩選範圍或重複標題列範圍的座標或大小無效 |
+| `SE-LAYOUT-001` | `InvalidCellRange` | 儲存格 range、自動篩選範圍、重複標題列範圍或列印範圍的座標或大小無效 |
 | `SE-LAYOUT-002` | `OverlappingCellRange` | 儲存格 range 重疊 |
 | `SE-LAYOUT-003` | `ValueAndFormulaConflict` | 同時定義 value 與 formula |
 | `SE-LAYOUT-004` | `InvalidDimension` | 欄寬或列高無效 |
@@ -138,13 +156,16 @@ try {
 | `SE-LAYOUT-006` | `DuplicateSheetName` | 工作表名稱重複（不分大小寫） |
 | `SE-LAYOUT-007` | `HyperlinkTargetSheetNotFound` | 活頁簿內超連結的目標工作表不存在（不分大小寫） |
 | `SE-LAYOUT-008` | `TooManyPageBreaks` | 手動分頁數量超過工作表上限 1024，匯出時一律拋出例外 |
+| `SE-LAYOUT-009` | `AnchorNotFound` | 錨點連結指定的錨點不存在或所在位置無效，匯出時一律拋出例外 |
+| `SE-LAYOUT-010` | `DuplicateAnchor` | 錨點名稱重複（區分大小寫），匯出時一律拋出例外 |
+| `SE-LAYOUT-011` | `HeaderFooterTooLong` | 頁首或頁尾超過 255 字，匯出時一律拋出例外 |
 | `SE-RENDERER-001` | `UnsupportedRendererCapability` | renderer 不支援文件使用的功能，由 `GetRendererCapabilityDiagnostics()` 回報 |
 
 `CreateSheet` 只會在建立時避開重複名稱；透過 `SheetName` 或 `SetSheetName` 改名時不會檢查，以便依任意順序調換名稱，請在匯出前以診斷 API 確認。
 
-檢查超連結目標時會呼叫儲存格的超連結 generator，因此版面驗證與輸出各會呼叫一次，generator 須無副作用且每次回傳相同結果。未呼叫診斷 API 就直接 `Export()` 時，指向不存在工作表的連結仍會寫入檔案。
+檢查超連結目標時會呼叫儲存格的超連結 generator。匯出時每個儲存格呼叫一次，`Export(ExportOptions)` 啟用 `ValidateLayout` 時另加一次，`GetLayoutDiagnostics()` 呼叫兩次。generator 須無副作用且每次回傳相同結果。未呼叫診斷 API 就直接 `Export()` 時，指向不存在工作表的連結仍會寫入檔案。
 
-`Export()` 不會自動呼叫 `ValidateLayout()`，因此既有匯出流程維持原本行為。需要 render 前驗證時，由呼叫端明確呼叫診斷 API，或改用 `Export(ExportOptions)`：
+`Export()` 不會自動呼叫 `ValidateLayout()`，只檢查匯出時一律拋出例外的項目（`SE-LAYOUT-008` 至 `SE-LAYOUT-011`）。需要 render 前驗證時，由呼叫端明確呼叫診斷 API，或改用 `Export(ExportOptions)`：
 
 ```csharp
 byte[] bytes = document.Export(new ExportOptions {
@@ -158,9 +179,11 @@ byte[] bytes = document.Export(new ExportOptions {
 | `ValidateLayout` | `false` | render 前檢查 `GetLayoutDiagnostics()` 的診斷 |
 | `ValidateCapabilities` | `false` | render 前檢查 `GetRendererCapabilityDiagnostics()` 的診斷 |
 
-發現診斷時拋出 `SpreadsheetLayoutException`，`Diagnostics` 會同時包含版面與 renderer 能力的診斷，且不會呼叫 renderer。啟用驗證時每個 template 的 `GetLayout()` 只計算一次，驗證與 render 共用同一份結果。`ExportOptions.Default` 不做選用的驗證，與 `Export()` 相同，手動分頁上限仍會檢查，見下一段。`Export(Stream)` 與非同步匯出不提供此選項，需要時請先呼叫 `ValidateLayout()`。
+發現診斷時拋出 `SpreadsheetLayoutException`，`Diagnostics` 會同時包含版面與 renderer 能力的診斷，且不會呼叫 renderer。啟用驗證時每個 template 的 `GetLayout()` 只計算一次，驗證與 render 共用同一份結果。`ExportOptions.Default` 不做選用的驗證，與 `Export()` 相同，`SE-LAYOUT-008` 至 `SE-LAYOUT-011` 仍會檢查，見下方說明。`Export(Stream)` 與非同步匯出不提供此選項，需要時請先呼叫 `ValidateLayout()`。
 
 手動分頁數量超過工作表上限（`SE-LAYOUT-008`）時，不論是否啟用驗證，所有匯出方法都會在呼叫 renderer 前拋出 `SpreadsheetLayoutException`，不寫入 stream，也不建立檔案。Excel 會把超過上限的檔案判定為損毀，修復後移除全部手動分頁。
+
+錨點不存在或所在位置無效（`SE-LAYOUT-009`）、名稱重複（`SE-LAYOUT-010`）或頁首頁尾超過上限（`SE-LAYOUT-011`）時同樣一律拋出 `SpreadsheetLayoutException`，不呼叫 renderer。
 
 ## 匯出
 
@@ -323,10 +346,36 @@ JSON Schema 可參考 [`spreadsheet-exporter.schema.json`](../schemas/spreadshee
 | `ColumnWidths` | `object` / `array` | 欄寬設定，可用索引物件或 `{ Index, Width }` 陣列 |
 | `IsRepeatHeaderRowsEnabled` | `boolean` | 啟用重複標題列；未提供 `RepeatHeaderRows` 時，範圍由第一個表格 template 的標題列判定 |
 | `RepeatHeaderRows` | `object` | 重複標題列的範圍，需同時提供 `Row` 與 `RowSpan`（零基列索引與列數）；未提供 `IsRepeatHeaderRowsEnabled` 時同時啟用重複標題列，`IsRepeatHeaderRowsEnabled` 為 `false` 時維持停用 |
-| `PageSettings` | `object` | 列印設定，支援 `PageOrientation`、`PaperSize` 與 `FitToPagesWide` |
+| `PrintArea` | `object` | 列印範圍，需同時提供 `Row`、`Column`、`RowSpan` 與 `ColumnSpan`（零基索引與列數、欄數） |
+| `PageSettings` | `object` | 列印設定，支援 `PageOrientation`、`PaperSize`、`FitToPagesWide`、邊界、水平置中與頁首頁尾 |
 | `Metadata` | `object` | 附加自訂資料，供 renderer 或擴充邏輯讀取 |
 | `Styles` | `object` | 工作表層級 named styles，供 template 以 style name 引用 |
 | `Templates` | `array` | 工作表上的 template 定義，每個 template 可設定 `StartsOnNewPage` |
+
+`PageSettings` 的邊界與頁首頁尾寫法如下。各欄位的語意與限制見 [頁面設定](sheet-definition.md#頁面設定)：
+
+```json
+[
+  {
+    "PageSettings": {
+      "TopMargin": 1,
+      "BottomMargin": 0.75,
+      "LeftMargin": 0.5,
+      "RightMargin": 0.5,
+      "IsHorizontallyCentered": true,
+      "Header": { "Left": "A&B 公司" },
+      "Footer": {
+        "Center": ["第 ", { "Field": "PageNumber" }, " 頁，共 ", { "Field": "TotalPages" }, " 頁"]
+      }
+    },
+    "Templates": []
+  }
+]
+```
+
+- `TopMargin`、`BottomMargin`、`LeftMargin`、`RightMargin` 為數字或 `null`。
+- `Header` 與 `Footer` 為物件或 `null`，區段為 `Left`、`Center`、`Right`。
+- 區段值為字串、陣列或 `null`。陣列元素為字串，或 `Field` 為 `PageNumber` 或 `TotalPages` 的物件。
 
 `FreezePanes` 範例：
 
@@ -359,7 +408,7 @@ JSON Schema 可參考 [`spreadsheet-exporter.schema.json`](../schemas/spreadshee
 }
 ```
 
-列印設定範例。`IsRepeatHeaderRowsEnabled` 與 `RepeatHeaderRows` 的語意見 [重複標題列](sheet-definition.md#重複標題列)。`StartsOnNewPage` 讓該 template 從新的一頁開始，語意見 [手動分頁](sheet-definition.md#手動分頁)：
+列印設定範例。`IsRepeatHeaderRowsEnabled` 與 `RepeatHeaderRows` 的語意見 [重複標題列](sheet-definition.md#重複標題列)。`PrintArea` 的語意見 [列印範圍](sheet-definition.md#列印範圍)。`StartsOnNewPage` 讓該 template 從新的一頁開始，語意見 [手動分頁](sheet-definition.md#手動分頁)：
 
 ```json
 [
@@ -370,6 +419,7 @@ JSON Schema 可參考 [`spreadsheet-exporter.schema.json`](../schemas/spreadshee
       "FitToPagesWide": 1
     },
     "RepeatHeaderRows": { "Row": 1, "RowSpan": 1 },
+    "PrintArea": { "Row": 0, "Column": 0, "RowSpan": 3, "ColumnSpan": 1 },
     "Templates": [
       {
         "Type": "Grid",
@@ -604,6 +654,11 @@ template 使用 `StyleName`、`HeaderStyleName` 或 `FieldStyleName` 引用時�
 | `VerticalAlignment` | `string` / `number` | 垂直對齊 |
 | `HasBorder` | `boolean` | 是否套用框線 |
 | `BorderStyle` | `string` / `number` | 外框線樣式，對應 `BorderLineStyle`（例如 `"Medium"`、`"Double"`） |
+| `TopBorderStyle` | `string` / `number` / `null` | 上框線樣式。`null` 沿用整體框線，`"None"` 不畫線 |
+| `BottomBorderStyle` | `string` / `number` / `null` | 下框線樣式，規則同上 |
+| `LeftBorderStyle` | `string` / `number` / `null` | 左框線樣式，規則同上 |
+| `RightBorderStyle` | `string` / `number` / `null` | 右框線樣式，規則同上 |
+| `BorderColor` | `string` / `object` | 框線顏色。字串須為命名色彩，或 `#` 開頭的 3、6、8 位十六進位色碼 |
 | `WrapText` | `boolean` | 是否自動換行 |
 | `BackgroundColor` | `string` / `object` | 背景色 |
 | `DataFormat` | `string` / `null` | Excel 格式字串 |
@@ -728,8 +783,12 @@ template 使用 `StyleName`、`HeaderStyleName` 或 `FieldStyleName` 引用時�
 
 - 需要以程式碼動態計算的 generator 邏輯。
 - 自訂 template 型別，除非先自行註冊對應的 JSON parser。
-- 指定自動篩選範圍（`SheetDefinition.AutoFilterRange`）。`IsAutoFilterEnabled` 為 `true` 時，範圍依 [SheetDefinition](sheet-definition.md) 的自動篩選判定順序決定。
+- 指定自動篩選範圍（`SheetDefinition.AutoFilterRange`）。`IsAutoFilterEnabled` 為 `true` 時，範圍依 [SheetDefinition](sheet-definition.md) 的自動篩選判定順序決定。列印範圍可用 `PrintArea` 指定。
 - `RecordSet` 欄位的 `Width`。欄寬請改用工作表層級的 `ColumnWidths`。
+- 儲存格圖片（`Cell.ImageGenerator`）。
+- 列分組（`RecordOutlineLevelSelector`）與分組摘要列位置。
+- 錨點名稱與 `AnchorHyperlink`。
+- 文件屬性（`SpreadsheetDocument.Properties`）。
 
 ### JSON 錯誤診斷
 
@@ -876,6 +935,18 @@ if (renderer is ISpreadsheetRendererWithCapabilities capableRenderer) {
 此方法只在 renderer 實作 `ISpreadsheetRendererWithCapabilities` 時回傳診斷；既有 renderer 未宣告能力時，診斷結果為空集合。
 
 `SupportsPageSettings` 涵蓋頁面方向、紙張大小、`FitToPagesWide` 縮放為指定頁寬、重複標題列與手動分頁。文件使用其中任一項，而 renderer 未宣告 `SupportsPageSettings` 時，會回報 `SE-RENDERER-001`。
+
+下列功能各有獨立的能力旗標。文件使用該功能而 renderer 未宣告對應旗標時，回報 `SE-RENDERER-001`：
+
+| 能力旗標 | 文件使用的功能 |
+| --- | --- |
+| `SupportsCellBorderSides` | 任一儲存格設定了單邊框線或 `BorderColor` |
+| `SupportsRowOutlines` | 任一列設定了大於 0 的分組層級 |
+| `SupportsImages` | 任一儲存格設定了 `ImageGenerator` |
+| `SupportsHeaderFooter` | 任一工作表設定了頁首或頁尾 |
+| `SupportsPageMargins` | 任一工作表設定了邊界或水平置中 |
+| `SupportsDocumentProperties` | 文件屬性有任一非空值 |
+| `SupportsPrintArea` | 任一工作表設定了 `PrintArea` |
 
 ```csharp
 IReadOnlyList<LayoutDiagnostic> diagnostics = document.GetRendererCapabilityDiagnostics();

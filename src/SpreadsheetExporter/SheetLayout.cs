@@ -32,6 +32,8 @@ public class SheetLayout {
         TemplateLayout templateLayout = TemplateLayout.Combine(templateLayouts);
         Cells = templateLayout.Cells;
         RowHeights = templateLayout.RowHeights.AsReadOnly();
+        RowOutlineLevels = templateLayout.RowOutlineLevels;
+        OutlineSummaryPosition = sheet.OutlineSummaryPosition;
         ColumnWidths = GetColumnWidths(sheet);
         Password = sheet.Password;
         PageSettings = sheet.PageSettings;
@@ -40,6 +42,7 @@ public class SheetLayout {
         AutoFilterRange = sheet.AutoFilterRange ?? GetDefaultAutoFilterRange(sheet.Templates, templateLayouts);
         RepeatHeaderRows = GetRepeatHeaderRows(sheet, templateLayouts);
         PageBreakRows = GetPageBreakRows(sheet, templateLayouts);
+        PrintArea = sheet.PrintArea;
         Metadata = sheet.Metadata;
         DefaultFont = defaultFont;
     }
@@ -57,7 +60,7 @@ public class SheetLayout {
     /// <summary>
     /// Gets the pre-calculated cells for this sheet.
     /// </summary>
-    public IReadOnlyList<Cell> Cells { get; }
+    public IReadOnlyList<Cell> Cells { get; private set; }
 
     /// <summary>
     /// Gets the column widths indexed by zero-based column index.
@@ -115,6 +118,25 @@ public class SheetLayout {
     public RowRange? RepeatHeaderRows { get; }
 
     /// <summary>
+    /// Gets the zero-based range to print.
+    /// </summary>
+    /// <value>
+    /// <see cref="SheetDefinition.PrintArea"/> as configured, or <see langword="null"/> to print the whole sheet.
+    /// An invalid range is passed through, so check <see cref="CellRange.IsValid"/> before applying it.
+    /// </value>
+    public CellRange? PrintArea { get; }
+
+    /// <summary>
+    /// Gets the outline level of rows keyed by zero-based row index. Empty when no row is grouped.
+    /// </summary>
+    public IReadOnlyDictionary<int, int> RowOutlineLevels { get; }
+
+    /// <summary>
+    /// Gets where the summary row of a row group is located.
+    /// </summary>
+    public OutlineSummaryPosition OutlineSummaryPosition { get; }
+
+    /// <summary>
     /// Gets the zero-based rows at which a new printed page starts.
     /// </summary>
     /// <value>
@@ -137,6 +159,19 @@ public class SheetLayout {
     /// is displayed wider or narrower when the font name or size changes.
     /// </remarks>
     public CellFont? DefaultFont { get; }
+
+    /// <summary>
+    /// Gets the document properties.
+    /// </summary>
+    /// <value>
+    /// The properties of the document that created this layout, or <see langword="null"/> when the layout is created
+    /// without a document.
+    /// </value>
+    public DocumentProperties? DocumentProperties { get; internal init; }
+
+    internal void ReplaceCells(IReadOnlyList<Cell> cells) {
+        Cells = cells;
+    }
 
     internal static IReadOnlyList<TemplateLayout> GetTemplateLayouts(SheetDefinition sheet) {
         ArgumentNullException.ThrowIfNull(sheet);

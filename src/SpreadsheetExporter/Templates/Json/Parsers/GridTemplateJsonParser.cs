@@ -24,7 +24,7 @@ public class GridTemplateJsonParser : ITemplateJsonParserWithContext {
 
         GridTemplate template = new();
 
-        if (!element.TryGetPropertyIgnoreCase("Rows", out JsonElement rowsElement)) {
+        if (!element.TryGetPropertyIgnoreCase("Rows", context, out JsonElement rowsElement)) {
             return template;
         }
 
@@ -40,14 +40,14 @@ public class GridTemplateJsonParser : ITemplateJsonParserWithContext {
                 throw JsonParseExceptionFactory.InvalidType(rowContext, "a JSON object");
             }
 
-            double? height = rowElement.TryGetPropertyIgnoreCase("Height", out JsonElement heightElement)
+            double? height = rowElement.TryGetPropertyIgnoreCase("Height", rowContext, out JsonElement heightElement)
                 && heightElement.ValueKind != JsonValueKind.Null
                 ? heightElement.GetDoubleValue(rowContext.Property("Height"))
                 : null;
 
             template.CreateRow(height);
 
-            if (!rowElement.TryGetPropertyIgnoreCase("Cells", out JsonElement cellsElement)) {
+            if (!rowElement.TryGetPropertyIgnoreCase("Cells", rowContext, out JsonElement cellsElement)) {
                 continue;
             }
 
@@ -70,8 +70,8 @@ public class GridTemplateJsonParser : ITemplateJsonParserWithContext {
             throw JsonParseExceptionFactory.InvalidType(cellContext, "a JSON object");
         }
 
-        bool hasValue = cellElement.TryGetPropertyIgnoreCase("Value", out JsonElement valueElement);
-        bool hasFormula = cellElement.TryGetPropertyIgnoreCase("Formula", out JsonElement formulaElement);
+        bool hasValue = cellElement.TryGetPropertyIgnoreCase("Value", cellContext, out JsonElement valueElement);
+        bool hasFormula = cellElement.TryGetPropertyIgnoreCase("Formula", cellContext, out JsonElement formulaElement);
 
         if (hasValue && hasFormula) {
             throw JsonParseExceptionFactory.InvalidOperation(
@@ -80,20 +80,24 @@ public class GridTemplateJsonParser : ITemplateJsonParserWithContext {
         }
 
         int columnSpan = cellElement.TryGetPropertyIgnoreCase(
-            nameof(GridTemplate.ColumnSpan), out JsonElement columnSpanElement
+            nameof(GridTemplate.ColumnSpan), cellContext, out JsonElement columnSpanElement
         )
             ? columnSpanElement.GetInt32Value(cellContext.Property(nameof(GridTemplate.ColumnSpan)))
             : 1;
-        int rowSpan = cellElement.TryGetPropertyIgnoreCase(nameof(GridTemplate.RowSpan), out JsonElement rowSpanElement)
+        int rowSpan = cellElement.TryGetPropertyIgnoreCase(
+            nameof(GridTemplate.RowSpan), cellContext, out JsonElement rowSpanElement
+        )
             ? rowSpanElement.GetInt32Value(cellContext.Property(nameof(GridTemplate.RowSpan)))
             : 1;
         CellStyle? style = JsonStyleParser.ParseOptionalStyle(cellElement, "Style", "StyleName", cellContext);
         DataValidation? dataValidation = cellElement.TryGetPropertyIgnoreCase(
-            "DataValidation", out JsonElement dataValidationElement
+            "DataValidation", cellContext, out JsonElement dataValidationElement
         )
             ? JsonDataValidationParser.Parse(dataValidationElement, cellContext.Property("DataValidation"))
             : null;
-        CellHyperlink? hyperlink = cellElement.TryGetPropertyIgnoreCase("Hyperlink", out JsonElement hyperlinkElement)
+        CellHyperlink? hyperlink = cellElement.TryGetPropertyIgnoreCase(
+            "Hyperlink", cellContext, out JsonElement hyperlinkElement
+        )
             ? JsonHyperlinkParser.Parse(hyperlinkElement, cellContext.Property("Hyperlink"))
             : null;
 

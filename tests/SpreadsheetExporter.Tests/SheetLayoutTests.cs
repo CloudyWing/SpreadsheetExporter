@@ -68,6 +68,27 @@ internal class SheetLayoutTests {
         });
     }
 
+    [TestCase(1, 2, 3, 4)]
+    [TestCase(-1, 0, 1, 0)]
+    public void Constructor_PrintAreaIsSet_ShouldPassRangeUnchanged(int column, int row, int columnSpan, int rowSpan) {
+        SheetDefinition sheet = new SpreadsheetDocument(new NullRenderer()).CreateSheet("Sheet1");
+        sheet.AddTemplate(CreateTitleGrid()).SetPrintArea(new CellRange(column, row, columnSpan, rowSpan));
+
+        SheetLayout sut = new(sheet);
+
+        Assert.That(sut.PrintArea, Is.EqualTo(new CellRange(column, row, columnSpan, rowSpan)));
+    }
+
+    [Test]
+    public void Constructor_PrintAreaNotSet_ShouldBeNull() {
+        SheetDefinition sheet = new SpreadsheetDocument(new NullRenderer()).CreateSheet("Sheet1");
+        sheet.AddTemplate(CreateTitleGrid()).AddTemplate(CreateRecordSet());
+
+        SheetLayout sut = new(sheet);
+
+        Assert.That(sut.PrintArea, Is.Null);
+    }
+
     [Test]
     public void Constructor_AutoFilterRangeIsSet_ShouldUseConfiguredRange() {
         SheetDefinition sheet = new SpreadsheetDocument(new NullRenderer()).CreateSheet("Sheet1");
@@ -416,5 +437,24 @@ internal class SheetLayoutTests {
         public string FileNameExtension => ".test";
 
         public byte[] Render(IEnumerable<SheetLayout> layouts) => [];
+    }
+
+    [Test]
+    public void Constructor_WithOutlineAfterAnotherTemplate_ShouldShiftRowsAndKeepSummaryPosition() {
+        SheetDefinition sheet = new SpreadsheetDocument(new NullRenderer()).CreateSheet();
+        sheet.SetOutlineSummaryPosition(OutlineSummaryPosition.Above);
+        sheet.AddTemplate(new GridTemplate().CreateRow().CreateCell("title"));
+        RecordSetTemplate<Tuple<int>> records = new([Tuple.Create(0), Tuple.Create(1)]) {
+            RecordOutlineLevelSelector = x => x.Item1
+        };
+        records.Columns.Add("Value", x => x.Item1);
+        sheet.AddTemplate(records);
+
+        SheetLayout layout = new(sheet);
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(layout.RowOutlineLevels, Is.EquivalentTo(new Dictionary<int, int> { [3] = 1 }));
+            Assert.That(layout.OutlineSummaryPosition, Is.EqualTo(OutlineSummaryPosition.Above));
+        }
     }
 }

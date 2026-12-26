@@ -10,6 +10,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using CloudyWing.SpreadsheetExporter.Exceptions;
+using CloudyWing.SpreadsheetExporter.Util;
 using CloudyWing.SpreadsheetExporter.Templates;
 using CloudyWing.SpreadsheetExporter.Templates.Json;
 
@@ -62,6 +63,11 @@ public sealed class SpreadsheetDocument {
     public CellFont? DefaultFont { get; set; }
 
     /// <summary>
+    /// Gets the document properties, such as the title and author.
+    /// </summary>
+    public DocumentProperties Properties { get; } = new();
+
+    /// <summary>
     /// Gets the named styles registered for this document.
     /// </summary>
     public SpreadsheetStyleRegistry Styles { get; private set; } = new();
@@ -88,6 +94,18 @@ public sealed class SpreadsheetDocument {
     /// </remarks>
     public SpreadsheetDocument SetDefaultFont(CellFont? defaultFont) {
         DefaultFont = defaultFont;
+        return this;
+    }
+
+    /// <summary>
+    /// Configures the document properties.
+    /// </summary>
+    /// <param name="configure">The action that sets the properties.</param>
+    /// <returns>The current <see cref="SpreadsheetDocument"/> instance.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="configure"/> is <see langword="null"/>.</exception>
+    public SpreadsheetDocument ConfigureProperties(Action<DocumentProperties> configure) {
+        ArgumentNullException.ThrowIfNull(configure);
+        configure(Properties);
         return this;
     }
 
@@ -165,10 +183,18 @@ public sealed class SpreadsheetDocument {
     /// <returns>The layout diagnostics.</returns>
     /// <remarks>
     /// Diagnostics include invalid or overlapping cell ranges, value and formula conflicts, invalid dimensions,
-    /// sheet names that violate the Excel naming rules, and case-insensitive duplicate sheet names.
+    /// sheet names that violate the Excel naming rules, case-insensitive duplicate sheet names, anchor hyperlinks
+    /// without a target, duplicate anchor names, and page headers or footers that are too long.
+    /// Hyperlink generators are invoked twice for each cell.
     /// </remarks>
     public IReadOnlyList<LayoutDiagnostic> GetLayoutDiagnostics() {
-        return SheetLayoutValidator.GetDiagnostics(sheets);
+        List<IReadOnlyList<TemplateLayout>> templateLayouts = GetTemplateLayouts();
+        List<LayoutDiagnostic> diagnostics = [
+            .. SheetLayoutValidator.GetDiagnostics(sheets, templateLayouts),
+            .. ResolveLayouts(BuildLayouts(templateLayouts))
+        ];
+
+        return diagnostics.AsReadOnly();
     }
 
     /// <summary>
@@ -179,7 +205,9 @@ public sealed class SpreadsheetDocument {
     /// </returns>
     public IReadOnlyList<LayoutDiagnostic> GetRendererCapabilityDiagnostics() {
         return renderer is ISpreadsheetRendererWithCapabilities capableRenderer
-            ? RendererCapabilityValidator.GetDiagnostics(sheets, DefaultFont, capableRenderer.Capabilities)
+            ? RendererCapabilityValidator.GetDiagnostics(
+                BuildLayouts(GetTemplateLayouts()), DefaultFont, capableRenderer.Capabilities
+            )
             : [];
     }
 
@@ -199,7 +227,10 @@ public sealed class SpreadsheetDocument {
     /// </summary>
     /// <returns>The rendered spreadsheet bytes.</returns>
     /// <exception cref="SheetDefinitionNotFoundException">No sheets have been created.</exception>
-    /// <exception cref="SpreadsheetLayoutException">A sheet has more than 1024 manual page breaks.</exception>
+    /// <exception cref="SpreadsheetLayoutException">
+    /// A sheet has more than 1024 manual page breaks, an anchor hyperlink has no valid target, an anchor name is
+    /// declared more than once, or a page header or footer is longer than 255 characters.
+    /// </exception>
     public byte[] Export() {
         return renderer.Render(CreateLayouts());
     }
@@ -216,7 +247,9 @@ public sealed class SpreadsheetDocument {
     /// <exception cref="ArgumentNullException"><paramref name="options"/> is <see langword="null"/>.</exception>
     /// <exception cref="SheetDefinitionNotFoundException">No sheets have been created.</exception>
     /// <exception cref="SpreadsheetLayoutException">
-    /// Validation is enabled and diagnostics are found, or a sheet has more than 1024 manual page breaks.
+    /// Validation is enabled and diagnostics are found, a sheet has more than 1024 manual page breaks,
+    /// an anchor hyperlink has no valid target, an anchor name is declared more than once, or a page header or footer
+    /// is longer than 255 characters.
     /// </exception>
     public byte[] Export(ExportOptions options) {
         ArgumentNullException.ThrowIfNull(options);
@@ -229,12 +262,8 @@ public sealed class SpreadsheetDocument {
             throw new SheetDefinitionNotFoundException();
         }
 
-        List<IReadOnlyList<TemplateLayout>> templateLayouts = sheets
-            .Select(SheetLayout.GetTemplateLayouts)
-            .ToList();
-        List<SheetLayout> layouts = sheets
-            .Select((sheet, index) => new SheetLayout(sheet, DefaultFont, templateLayouts[index]))
-            .ToList();
+        List<IReadOnlyList<TemplateLayout>> templateLayouts = GetTemplateLayouts();
+        List<SheetLayout> layouts = BuildLayouts(templateLayouts);
         List<LayoutDiagnostic> diagnostics = [];
 
         if (options.ValidateLayout) {
@@ -243,6 +272,8 @@ public sealed class SpreadsheetDocument {
         } else {
             diagnostics.AddRange(GetPageBreakDiagnostics(layouts));
         }
+
+        diagnostics.AddRange(ResolveLayouts(layouts));
 
         if (options.ValidateCapabilities && renderer is ISpreadsheetRendererWithCapabilities capableRenderer) {
             diagnostics.AddRange(
@@ -262,7 +293,10 @@ public sealed class SpreadsheetDocument {
     /// </summary>
     /// <param name="path">The output file path.</param>
     /// <param name="fileMode">The file creation mode.</param>
-    /// <exception cref="SpreadsheetLayoutException">A sheet has more than 1024 manual page breaks.</exception>
+    /// <exception cref="SpreadsheetLayoutException">
+    /// A sheet has more than 1024 manual page breaks, an anchor hyperlink has no valid target, an anchor name is
+    /// declared more than once, or a page header or footer is longer than 255 characters.
+    /// </exception>
     public void ExportFile(string path, SpreadsheetFileMode fileMode = SpreadsheetFileMode.Create) {
         byte[] bytes = Export();
 
@@ -282,7 +316,10 @@ public sealed class SpreadsheetDocument {
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="stream"/> is not writable.</exception>
     /// <exception cref="SheetDefinitionNotFoundException">No sheets have been created.</exception>
-    /// <exception cref="SpreadsheetLayoutException">A sheet has more than 1024 manual page breaks.</exception>
+    /// <exception cref="SpreadsheetLayoutException">
+    /// A sheet has more than 1024 manual page breaks, an anchor hyperlink has no valid target, an anchor name is
+    /// declared more than once, or a page header or footer is longer than 255 characters.
+    /// </exception>
     public void Export(Stream stream) {
         ValidateWritableStream(stream);
         List<SheetLayout> layouts = CreateLayouts();
@@ -309,7 +346,10 @@ public sealed class SpreadsheetDocument {
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="stream"/> is not writable.</exception>
     /// <exception cref="SheetDefinitionNotFoundException">No sheets have been created.</exception>
-    /// <exception cref="SpreadsheetLayoutException">A sheet has more than 1024 manual page breaks.</exception>
+    /// <exception cref="SpreadsheetLayoutException">
+    /// A sheet has more than 1024 manual page breaks, an anchor hyperlink has no valid target, an anchor name is
+    /// declared more than once, or a page header or footer is longer than 255 characters.
+    /// </exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> is canceled.</exception>
     public async Task ExportAsync(Stream stream, CancellationToken cancellationToken = default) {
         ValidateWritableStream(stream);
@@ -331,7 +371,10 @@ public sealed class SpreadsheetDocument {
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
     /// <exception cref="SheetDefinitionNotFoundException">No sheets have been created.</exception>
-    /// <exception cref="SpreadsheetLayoutException">A sheet has more than 1024 manual page breaks.</exception>
+    /// <exception cref="SpreadsheetLayoutException">
+    /// A sheet has more than 1024 manual page breaks, an anchor hyperlink has no valid target, an anchor name is
+    /// declared more than once, or a page header or footer is longer than 255 characters.
+    /// </exception>
     /// <exception cref="IOException">
     /// <paramref name="fileMode"/> is <see cref="SpreadsheetFileMode.CreateNew"/> and the file already exists.
     /// </exception>
@@ -365,14 +408,75 @@ public sealed class SpreadsheetDocument {
             throw new SheetDefinitionNotFoundException();
         }
 
-        // 先建立全部版面再檢查，超過手動分頁上限時不會呼叫 renderer，也不會寫入任何輸出
-        List<SheetLayout> layouts = sheets.Select(s => new SheetLayout(s, DefaultFont)).ToList();
-        List<LayoutDiagnostic> diagnostics = GetPageBreakDiagnostics(layouts);
+        // 先建立全部版面再檢查。手動分頁超過上限、錨點無法解析或重複、頁首頁尾過長時，
+        // 不會呼叫 renderer，也不會寫入任何輸出
+        List<SheetLayout> layouts = BuildLayouts(GetTemplateLayouts());
+        List<LayoutDiagnostic> diagnostics = [.. GetPageBreakDiagnostics(layouts), .. ResolveLayouts(layouts)];
         if (diagnostics.Count > 0) {
             throw new SpreadsheetLayoutException(diagnostics);
         }
 
         return layouts;
+    }
+
+    private List<IReadOnlyList<TemplateLayout>> GetTemplateLayouts() {
+        return sheets.Select(SheetLayout.GetTemplateLayouts).ToList();
+    }
+
+    private List<SheetLayout> BuildLayouts(IReadOnlyList<IReadOnlyList<TemplateLayout>> templateLayouts) {
+        return sheets
+            .Select((sheet, index) => new SheetLayout(sheet, DefaultFont, templateLayouts[index]) {
+                DocumentProperties = Properties
+            })
+            .ToList();
+    }
+
+    private static List<LayoutDiagnostic> ResolveLayouts(IReadOnlyList<SheetLayout> layouts) {
+        List<LayoutDiagnostic> diagnostics = [];
+        AnchorResolver.Resolve(layouts, diagnostics);
+        AppendHeaderFooterDiagnostics(layouts, diagnostics);
+        return diagnostics;
+    }
+
+    private static void AppendHeaderFooterDiagnostics(
+        IReadOnlyList<SheetLayout> layouts, List<LayoutDiagnostic> diagnostics
+    ) {
+        for (int sheetIndex = 0; sheetIndex < layouts.Count; sheetIndex++) {
+            SheetLayout layout = layouts[sheetIndex];
+            AppendHeaderFooterDiagnostic(
+                diagnostics, layout, sheetIndex, nameof(PageSettings.Header), layout.PageSettings.Header
+            );
+            AppendHeaderFooterDiagnostic(
+                diagnostics, layout, sheetIndex, nameof(PageSettings.Footer), layout.PageSettings.Footer
+            );
+        }
+    }
+
+    private static void AppendHeaderFooterDiagnostic(
+        List<LayoutDiagnostic> diagnostics,
+        SheetLayout layout,
+        int sheetIndex,
+        string propertyName,
+        PageHeaderFooter headerFooter
+    ) {
+        int length = headerFooter.FormatCode.Length;
+        if (length <= ExcelWorksheetLimits.MaxHeaderFooterLength) {
+            return;
+        }
+
+        diagnostics.Add(new LayoutDiagnostic(
+            LayoutDiagnosticCodes.HeaderFooterTooLong,
+            $"The page {propertyName.ToLowerInvariant()} of sheet '{layout.SheetName}' is {length} characters long, "
+            + $"which exceeds the limit of {ExcelWorksheetLimits.MaxHeaderFooterLength}.",
+            null,
+            new CellSource(
+                sheetIndex,
+                layout.SheetName,
+                -1,
+                nameof(SheetDefinition),
+                $"Sheets[{sheetIndex}].PageSettings.{propertyName}"
+            )
+        ));
     }
 
     private List<LayoutDiagnostic> GetPageBreakDiagnostics(IReadOnlyList<SheetLayout> layouts) {
@@ -459,12 +563,14 @@ public sealed class SpreadsheetDocument {
                 throw JsonParseExceptionFactory.InvalidType(sheetContext, "a JSON object");
             }
 
-            string? sheetName = sheetElement.TryGetPropertyIgnoreCase("SheetName", out JsonElement sheetNameElement)
+            string? sheetName = sheetElement.TryGetPropertyIgnoreCase(
+                "SheetName", sheetContext, out JsonElement sheetNameElement
+            )
                 && sheetNameElement.ValueKind != JsonValueKind.Null
                 ? sheetNameElement.GetStringValue(sheetContext.Property("SheetName"))
                 : null;
             double? defaultRowHeight = sheetElement.TryGetPropertyIgnoreCase(
-                "DefaultRowHeight", out JsonElement defaultRowHeightElement
+                "DefaultRowHeight", sheetContext, out JsonElement defaultRowHeightElement
             )
                 && defaultRowHeightElement.ValueKind != JsonValueKind.Null
                 ? defaultRowHeightElement.GetDoubleValue(sheetContext.Property("DefaultRowHeight"))
@@ -517,13 +623,15 @@ public sealed class SpreadsheetDocument {
         JsonElement sheetElement,
         JsonParseContext sheetContext
     ) {
-        if (sheetElement.TryGetPropertyIgnoreCase(nameof(SheetDefinition.Password), out JsonElement passwordElement)
+        if (sheetElement.TryGetPropertyIgnoreCase(
+            nameof(SheetDefinition.Password), sheetContext, out JsonElement passwordElement
+        )
             && passwordElement.ValueKind != JsonValueKind.Null) {
             sheet.Password = passwordElement.GetStringValue(sheetContext.Property(nameof(SheetDefinition.Password)));
         }
 
         if (sheetElement.TryGetPropertyIgnoreCase(
-            nameof(SheetDefinition.FreezePanes), out JsonElement freezePanesElement
+            nameof(SheetDefinition.FreezePanes), sheetContext, out JsonElement freezePanesElement
         )
             && freezePanesElement.ValueKind != JsonValueKind.Null) {
             JsonParseContext freezePanesContext = sheetContext.Property(nameof(SheetDefinition.FreezePanes));
@@ -531,10 +639,12 @@ public sealed class SpreadsheetDocument {
                 throw JsonParseExceptionFactory.InvalidType(freezePanesContext, "a JSON object");
             }
 
-            if (!freezePanesElement.TryGetPropertyIgnoreCase("Row", out JsonElement rowElement)) {
+            if (!freezePanesElement.TryGetPropertyIgnoreCase("Row", freezePanesContext, out JsonElement rowElement)) {
                 throw JsonParseExceptionFactory.MissingRequiredProperty(freezePanesContext.Property("Row"));
             }
-            if (!freezePanesElement.TryGetPropertyIgnoreCase("Column", out JsonElement columnElement)) {
+            if (!freezePanesElement.TryGetPropertyIgnoreCase(
+                "Column", freezePanesContext, out JsonElement columnElement
+            )) {
                 throw JsonParseExceptionFactory.MissingRequiredProperty(freezePanesContext.Property("Column"));
             }
             sheet.FreezePanes = new Point(
@@ -544,7 +654,7 @@ public sealed class SpreadsheetDocument {
         }
 
         if (sheetElement.TryGetPropertyIgnoreCase(
-            nameof(SheetDefinition.IsAutoFilterEnabled), out JsonElement isAutoFilterEnabledElement
+            nameof(SheetDefinition.IsAutoFilterEnabled), sheetContext, out JsonElement isAutoFilterEnabledElement
         )) {
             sheet.IsAutoFilterEnabled = isAutoFilterEnabledElement.GetBooleanValue(
                 sheetContext.Property(nameof(SheetDefinition.IsAutoFilterEnabled))
@@ -552,7 +662,8 @@ public sealed class SpreadsheetDocument {
         }
 
         bool hasRepeatHeaderRowsEnabled = sheetElement.TryGetPropertyIgnoreCase(
-            nameof(SheetDefinition.IsRepeatHeaderRowsEnabled), out JsonElement isRepeatHeaderRowsEnabledElement
+            nameof(SheetDefinition.IsRepeatHeaderRowsEnabled), sheetContext,
+            out JsonElement isRepeatHeaderRowsEnabledElement
         );
         if (hasRepeatHeaderRowsEnabled) {
             sheet.IsRepeatHeaderRowsEnabled = isRepeatHeaderRowsEnabledElement.GetBooleanValue(
@@ -561,7 +672,7 @@ public sealed class SpreadsheetDocument {
         }
 
         if (sheetElement.TryGetPropertyIgnoreCase(
-            nameof(SheetDefinition.RepeatHeaderRows), out JsonElement repeatHeaderRowsElement
+            nameof(SheetDefinition.RepeatHeaderRows), sheetContext, out JsonElement repeatHeaderRowsElement
         )
             && repeatHeaderRowsElement.ValueKind != JsonValueKind.Null) {
             sheet.RepeatHeaderRows = ParseRowRange(
@@ -575,12 +686,23 @@ public sealed class SpreadsheetDocument {
             }
         }
 
-        if (sheetElement.TryGetPropertyIgnoreCase("ColumnWidths", out JsonElement columnWidthsElement)) {
+        if (sheetElement.TryGetPropertyIgnoreCase(
+            nameof(SheetDefinition.PrintArea), sheetContext, out JsonElement printAreaElement
+        )
+            && printAreaElement.ValueKind != JsonValueKind.Null
+        ) {
+            sheet.PrintArea = ParseCellRange(
+                printAreaElement,
+                sheetContext.Property(nameof(SheetDefinition.PrintArea))
+            );
+        }
+
+        if (sheetElement.TryGetPropertyIgnoreCase("ColumnWidths", sheetContext, out JsonElement columnWidthsElement)) {
             PopulateColumnWidths(sheet, columnWidthsElement, sheetContext.Property("ColumnWidths"));
         }
 
         if (sheetElement.TryGetPropertyIgnoreCase(
-            nameof(SheetDefinition.PageSettings), out JsonElement pageSettingsElement
+            nameof(SheetDefinition.PageSettings), sheetContext, out JsonElement pageSettingsElement
         )
             && pageSettingsElement.ValueKind != JsonValueKind.Null) {
             PopulatePageSettings(
@@ -590,7 +712,9 @@ public sealed class SpreadsheetDocument {
             );
         }
 
-        if (sheetElement.TryGetPropertyIgnoreCase(nameof(SheetDefinition.Metadata), out JsonElement metadataElement)
+        if (sheetElement.TryGetPropertyIgnoreCase(
+            nameof(SheetDefinition.Metadata), sheetContext, out JsonElement metadataElement
+        )
             && metadataElement.ValueKind != JsonValueKind.Null) {
             foreach (KeyValuePair<string, object?> pair in metadataElement.ToDictionary(
                 sheetContext.Property(nameof(SheetDefinition.Metadata))
@@ -599,12 +723,12 @@ public sealed class SpreadsheetDocument {
             }
         }
 
-        if (sheetElement.TryGetPropertyIgnoreCase("Styles", out JsonElement stylesElement)) {
+        if (sheetElement.TryGetPropertyIgnoreCase("Styles", sheetContext, out JsonElement stylesElement)) {
             PopulateStyles(sheet.Styles, stylesElement, sheetContext.Property("Styles"));
         }
 
         if (!sheetElement.TryGetPropertyIgnoreCase(
-            nameof(SheetDefinition.Templates), out JsonElement templatesElement
+            nameof(SheetDefinition.Templates), sheetContext, out JsonElement templatesElement
         )) {
             return;
         }
@@ -626,7 +750,7 @@ public sealed class SpreadsheetDocument {
 
             // 在此處理而不經過模板 parser，內建與自訂 parser 產生的模板都適用
             bool startsOnNewPage = templateElement.TryGetPropertyIgnoreCase(
-                JsonPropertyNames.StartsOnNewPage, out JsonElement startsOnNewPageElement
+                JsonPropertyNames.StartsOnNewPage, templateContext, out JsonElement startsOnNewPageElement
             )
                 && startsOnNewPageElement.ValueKind != JsonValueKind.Null
                 && startsOnNewPageElement.GetBooleanValue(templateContext.Property(JsonPropertyNames.StartsOnNewPage));
@@ -642,13 +766,14 @@ public sealed class SpreadsheetDocument {
         }
 
         foreach (JsonProperty styleProperty in stylesElement.EnumerateObject()) {
-            if (string.IsNullOrWhiteSpace(styleProperty.Name)) {
+            string styleName = styleProperty.GetName(stylesContext);
+            if (string.IsNullOrWhiteSpace(styleName)) {
                 throw JsonParseExceptionFactory.InvalidValue(stylesContext, "contains a blank style name.");
             }
 
             styles.Set(
-                styleProperty.Name,
-                JsonStyleParser.Parse(styleProperty.Value, stylesContext.Property(styleProperty.Name))
+                styleName,
+                JsonStyleParser.Parse(styleProperty.Value, stylesContext.Property(styleName))
             );
         }
     }
@@ -658,14 +783,15 @@ public sealed class SpreadsheetDocument {
     ) {
         if (columnWidthsElement.ValueKind == JsonValueKind.Object) {
             foreach (JsonProperty property in columnWidthsElement.EnumerateObject()) {
-                if (!int.TryParse(property.Name, NumberStyles.Integer, CultureInfo.InvariantCulture, out int index)) {
+                string name = property.GetNonBlankName(columnWidthsContext);
+                if (!int.TryParse(name, NumberStyles.Integer, CultureInfo.InvariantCulture, out int index)) {
                     throw JsonParseExceptionFactory.InvalidValue(
-                        columnWidthsContext.Property(property.Name),
-                        $"Column width key '{property.Name}' must be a zero-based integer index."
+                        columnWidthsContext.Property(name),
+                        $"Column width key '{name}' must be a zero-based integer index."
                     );
                 }
 
-                sheet.SetColumnWidth(index, property.Value.GetDoubleValue(columnWidthsContext.Property(property.Name)));
+                sheet.SetColumnWidth(index, property.Value.GetDoubleValue(columnWidthsContext.Property(name)));
             }
 
             return;
@@ -679,11 +805,11 @@ public sealed class SpreadsheetDocument {
                     throw JsonParseExceptionFactory.InvalidType(itemContext, "a JSON object");
                 }
 
-                if (!columnWidthElement.TryGetPropertyIgnoreCase("Index", out JsonElement indexElement)) {
+                if (!columnWidthElement.TryGetPropertyIgnoreCase("Index", itemContext, out JsonElement indexElement)) {
                     throw JsonParseExceptionFactory.MissingRequiredProperty(itemContext.Property("Index"));
                 }
 
-                if (!columnWidthElement.TryGetPropertyIgnoreCase("Width", out JsonElement widthElement)) {
+                if (!columnWidthElement.TryGetPropertyIgnoreCase("Width", itemContext, out JsonElement widthElement)) {
                     throw JsonParseExceptionFactory.MissingRequiredProperty(itemContext.Property("Width"));
                 }
 
@@ -707,7 +833,7 @@ public sealed class SpreadsheetDocument {
         }
 
         if (pageSettingsElement.TryGetPropertyIgnoreCase(
-            nameof(PageSettings.PageOrientation), out JsonElement orientationElement
+            nameof(PageSettings.PageOrientation), pageSettingsContext, out JsonElement orientationElement
         )) {
             pageSettings.PageOrientation = ParseEnum<PageOrientation>(
                 orientationElement,
@@ -716,7 +842,7 @@ public sealed class SpreadsheetDocument {
         }
 
         if (pageSettingsElement.TryGetPropertyIgnoreCase(
-            nameof(PageSettings.PaperSize), out JsonElement paperSizeElement
+            nameof(PageSettings.PaperSize), pageSettingsContext, out JsonElement paperSizeElement
         )) {
             pageSettings.PaperSize = ParsePaperSize(
                 paperSizeElement,
@@ -725,13 +851,180 @@ public sealed class SpreadsheetDocument {
         }
 
         if (pageSettingsElement.TryGetPropertyIgnoreCase(
-            nameof(PageSettings.FitToPagesWide), out JsonElement fitToPagesWideElement
+            nameof(PageSettings.FitToPagesWide), pageSettingsContext, out JsonElement fitToPagesWideElement
         )) {
             pageSettings.FitToPagesWide = ParseFitToPagesWide(
                 fitToPagesWideElement,
                 pageSettingsContext.Property(nameof(PageSettings.FitToPagesWide))
             );
         }
+
+        PopulatePageMargins(pageSettings, pageSettingsElement, pageSettingsContext);
+
+        if (pageSettingsElement.TryGetPropertyIgnoreCase(
+            nameof(PageSettings.Header), pageSettingsContext, out JsonElement headerElement
+        )) {
+            PopulateHeaderFooter(
+                pageSettings.Header, headerElement, pageSettingsContext.Property(nameof(PageSettings.Header))
+            );
+        }
+
+        if (pageSettingsElement.TryGetPropertyIgnoreCase(
+            nameof(PageSettings.Footer), pageSettingsContext, out JsonElement footerElement
+        )) {
+            PopulateHeaderFooter(
+                pageSettings.Footer, footerElement, pageSettingsContext.Property(nameof(PageSettings.Footer))
+            );
+        }
+    }
+
+    private static void PopulatePageMargins(
+        PageSettings pageSettings, JsonElement pageSettingsElement, JsonParseContext pageSettingsContext
+    ) {
+        if (pageSettingsElement.TryGetPropertyIgnoreCase(
+            nameof(PageSettings.TopMargin), pageSettingsContext, out JsonElement topElement
+        )) {
+            pageSettings.TopMargin = ParseMargin(
+                topElement, pageSettingsContext.Property(nameof(PageSettings.TopMargin))
+            );
+        }
+
+        if (pageSettingsElement.TryGetPropertyIgnoreCase(
+            nameof(PageSettings.BottomMargin), pageSettingsContext, out JsonElement bottomElement
+        )) {
+            pageSettings.BottomMargin = ParseMargin(
+                bottomElement, pageSettingsContext.Property(nameof(PageSettings.BottomMargin))
+            );
+        }
+
+        if (pageSettingsElement.TryGetPropertyIgnoreCase(
+            nameof(PageSettings.LeftMargin), pageSettingsContext, out JsonElement leftElement
+        )) {
+            pageSettings.LeftMargin = ParseMargin(
+                leftElement, pageSettingsContext.Property(nameof(PageSettings.LeftMargin))
+            );
+        }
+
+        if (pageSettingsElement.TryGetPropertyIgnoreCase(
+            nameof(PageSettings.RightMargin), pageSettingsContext, out JsonElement rightElement
+        )) {
+            pageSettings.RightMargin = ParseMargin(
+                rightElement, pageSettingsContext.Property(nameof(PageSettings.RightMargin))
+            );
+        }
+
+        if (pageSettingsElement.TryGetPropertyIgnoreCase(
+            nameof(PageSettings.IsHorizontallyCentered), pageSettingsContext, out JsonElement centeredElement
+        )) {
+            pageSettings.IsHorizontallyCentered = centeredElement.GetBooleanValue(
+                pageSettingsContext.Property(nameof(PageSettings.IsHorizontallyCentered))
+            );
+        }
+    }
+
+    private static double? ParseMargin(JsonElement element, JsonParseContext context) {
+        if (element.ValueKind == JsonValueKind.Null) {
+            return null;
+        }
+
+        double margin = element.GetDoubleValue(context);
+        return double.IsFinite(margin) && margin >= 0
+            ? margin
+            : throw JsonParseExceptionFactory.InvalidValue(context, "must be a number greater than or equal to 0.");
+    }
+
+    private static void PopulateHeaderFooter(
+        PageHeaderFooter headerFooter, JsonElement element, JsonParseContext context
+    ) {
+        if (element.ValueKind == JsonValueKind.Null) {
+            headerFooter.Left.Clear();
+            headerFooter.Center.Clear();
+            headerFooter.Right.Clear();
+            return;
+        }
+
+        if (element.ValueKind != JsonValueKind.Object) {
+            throw JsonParseExceptionFactory.InvalidType(context, "a JSON object or null");
+        }
+
+        if (element.TryGetPropertyIgnoreCase(nameof(PageHeaderFooter.Left), context, out JsonElement leftElement)) {
+            PopulateSection(headerFooter.Left, leftElement, context.Property(nameof(PageHeaderFooter.Left)));
+        }
+
+        if (element.TryGetPropertyIgnoreCase(nameof(PageHeaderFooter.Center), context, out JsonElement centerElement)) {
+            PopulateSection(headerFooter.Center, centerElement, context.Property(nameof(PageHeaderFooter.Center)));
+        }
+
+        if (element.TryGetPropertyIgnoreCase(nameof(PageHeaderFooter.Right), context, out JsonElement rightElement)) {
+            PopulateSection(headerFooter.Right, rightElement, context.Property(nameof(PageHeaderFooter.Right)));
+        }
+
+        if (headerFooter.FormatCode.Length > ExcelWorksheetLimits.MaxHeaderFooterLength) {
+            throw JsonParseExceptionFactory.InvalidValue(
+                context,
+                $"exceeds the limit of {ExcelWorksheetLimits.MaxHeaderFooterLength} characters after encoding."
+            );
+        }
+    }
+
+    private static void PopulateSection(
+        HeaderFooterSection section, JsonElement element, JsonParseContext context
+    ) {
+        section.Clear();
+        switch (element.ValueKind) {
+            case JsonValueKind.Null:
+                return;
+            case JsonValueKind.String:
+                AddSectionText(section, element, context);
+                return;
+            case JsonValueKind.Array:
+                int index = 0;
+                foreach (JsonElement item in element.EnumerateArray()) {
+                    AddSectionItem(section, item, context.Index(index++));
+                }
+
+                return;
+            default:
+                throw JsonParseExceptionFactory.InvalidType(context, "a string, an array, or null");
+        }
+    }
+
+    private static void AddSectionItem(HeaderFooterSection section, JsonElement item, JsonParseContext context) {
+        if (item.ValueKind == JsonValueKind.String) {
+            AddSectionText(section, item, context);
+            return;
+        }
+
+        if (item.ValueKind != JsonValueKind.Object) {
+            throw JsonParseExceptionFactory.InvalidType(context, "a string or a JSON object");
+        }
+
+        JsonParseContext fieldContext = context.Property("Field");
+        if (!item.TryGetPropertyIgnoreCase("Field", context, out JsonElement fieldElement)) {
+            throw JsonParseExceptionFactory.MissingRequiredProperty(fieldContext);
+        }
+
+        if (fieldElement.ValueKind != JsonValueKind.String) {
+            throw JsonParseExceptionFactory.InvalidType(fieldContext, "a string");
+        }
+
+        string field = fieldElement.GetWellFormedString(fieldContext);
+        if (string.Equals(field, "PageNumber", StringComparison.OrdinalIgnoreCase)) {
+            section.AddPageNumber();
+        } else if (string.Equals(field, "TotalPages", StringComparison.OrdinalIgnoreCase)) {
+            section.AddTotalPages();
+        } else {
+            throw JsonParseExceptionFactory.InvalidValue(fieldContext, $"contains unknown field '{field}'.");
+        }
+    }
+
+    private static void AddSectionText(HeaderFooterSection section, JsonElement element, JsonParseContext context) {
+        string text = element.GetWellFormedString(context);
+        if (!XmlTextUtils.IsValid(text)) {
+            throw JsonParseExceptionFactory.InvalidValue(context, "contains characters that XML does not allow.");
+        }
+
+        section.AddText(text);
     }
 
     private static RowRange ParseRowRange(JsonElement element, JsonParseContext context) {
@@ -741,10 +1034,10 @@ public sealed class SpreadsheetDocument {
 
         JsonParseContext rowContext = context.Property(nameof(RowRange.Row));
         JsonParseContext rowSpanContext = context.Property(nameof(RowRange.RowSpan));
-        if (!element.TryGetPropertyIgnoreCase(nameof(RowRange.Row), out JsonElement rowElement)) {
+        if (!element.TryGetPropertyIgnoreCase(nameof(RowRange.Row), context, out JsonElement rowElement)) {
             throw JsonParseExceptionFactory.MissingRequiredProperty(rowContext);
         }
-        if (!element.TryGetPropertyIgnoreCase(nameof(RowRange.RowSpan), out JsonElement rowSpanElement)) {
+        if (!element.TryGetPropertyIgnoreCase(nameof(RowRange.RowSpan), context, out JsonElement rowSpanElement)) {
             throw JsonParseExceptionFactory.MissingRequiredProperty(rowSpanContext);
         }
 
@@ -759,6 +1052,38 @@ public sealed class SpreadsheetDocument {
         }
 
         return new RowRange(row, rowSpan);
+    }
+
+    private static CellRange ParseCellRange(JsonElement element, JsonParseContext context) {
+        if (element.ValueKind != JsonValueKind.Object) {
+            throw JsonParseExceptionFactory.InvalidType(context, "a JSON object");
+        }
+
+        // 先確認四個欄位都存在，再檢查值，缺欄位的回報優先於值錯誤
+        JsonElement rowElement = GetRequiredProperty(element, nameof(CellRange.Row), context);
+        JsonElement columnElement = GetRequiredProperty(element, nameof(CellRange.Column), context);
+        JsonElement rowSpanElement = GetRequiredProperty(element, nameof(CellRange.RowSpan), context);
+        JsonElement columnSpanElement = GetRequiredProperty(element, nameof(CellRange.ColumnSpan), context);
+
+        int row = GetInt32AtLeast(rowElement, context.Property(nameof(CellRange.Row)), 0);
+        int column = GetInt32AtLeast(columnElement, context.Property(nameof(CellRange.Column)), 0);
+        int rowSpan = GetInt32AtLeast(rowSpanElement, context.Property(nameof(CellRange.RowSpan)), 1);
+        int columnSpan = GetInt32AtLeast(columnSpanElement, context.Property(nameof(CellRange.ColumnSpan)), 1);
+
+        return new CellRange(column, row, columnSpan, rowSpan);
+    }
+
+    private static JsonElement GetRequiredProperty(JsonElement element, string name, JsonParseContext context) {
+        return element.TryGetPropertyIgnoreCase(name, context, out JsonElement property)
+            ? property
+            : throw JsonParseExceptionFactory.MissingRequiredProperty(context.Property(name));
+    }
+
+    private static int GetInt32AtLeast(JsonElement element, JsonParseContext context, int minimum) {
+        int value = element.GetInt32Value(context);
+        return value >= minimum
+            ? value
+            : throw JsonParseExceptionFactory.InvalidValue(context, $"must be greater than or equal to {minimum}.");
     }
 
     private static int? ParseFitToPagesWide(JsonElement element, JsonParseContext context) {
@@ -778,7 +1103,7 @@ public sealed class SpreadsheetDocument {
             throw JsonParseExceptionFactory.InvalidType(templateContext, "a JSON object");
         }
 
-        if (!templateElement.TryGetPropertyIgnoreCase("Type", out JsonElement typeElement)) {
+        if (!templateElement.TryGetPropertyIgnoreCase("Type", templateContext, out JsonElement typeElement)) {
             throw JsonParseExceptionFactory.MissingRequiredProperty(templateContext.Property("Type"));
         }
 
@@ -789,7 +1114,7 @@ public sealed class SpreadsheetDocument {
     private static TEnum ParseEnum<TEnum>(JsonElement element, JsonParseContext context)
         where TEnum : struct, Enum {
         if (element.ValueKind == JsonValueKind.String) {
-            string? raw = element.GetString();
+            string raw = element.GetWellFormedString(context);
             if (Enum.TryParse(raw, true, out TEnum enumValue)) {
                 return enumValue;
             }
@@ -802,12 +1127,12 @@ public sealed class SpreadsheetDocument {
 
     private static PaperSize ParsePaperSize(JsonElement element, JsonParseContext context) {
         if (element.ValueKind == JsonValueKind.String) {
-            string? raw = element.GetString();
+            string raw = element.GetWellFormedString(context);
             if (int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out int numericStringValue)) {
                 return ParsePaperSizeFromValue(numericStringValue);
             }
 
-            return raw is not null && KnownPaperSizes.Value.TryGetValue(raw, out PaperSize? namedPaperSize)
+            return KnownPaperSizes.Value.TryGetValue(raw, out PaperSize? namedPaperSize)
                 ? namedPaperSize
                 : throw JsonParseExceptionFactory.InvalidValue(
                     context, $"contains unknown paper size '{raw}'."

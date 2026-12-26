@@ -32,6 +32,8 @@ SheetDefinition sheet = document.CreateSheet("報表");
 sheet.Password = "your-password";
 ```
 
+工作表受保護後，使用者無法展開或收合列分組。
+
 ## 欄位設定
 
 使用 `SetColumnWidth` 設定欄寬（索引從 0 開始）。方法支援 Fluent 鏈式呼叫：
@@ -62,6 +64,37 @@ sheet.PageSettings.FitToPagesWide = 1;
 
 將列印縮放為指定的頁寬，高度不限制，頁數由內容長度決定。設為 `1` 時，所有欄位印在同一頁寬內。值必須大於等於 1，設定小於 1 的值會拋出 `ArgumentOutOfRangeException`。設為 `null`（預設）時不調整列印縮放。
 
+### 邊界與水平置中
+
+```csharp
+sheet.PageSettings.TopMargin = 1;
+sheet.PageSettings.BottomMargin = 0.75;
+sheet.PageSettings.LeftMargin = 0.5;
+sheet.PageSettings.RightMargin = 0.5;
+sheet.PageSettings.IsHorizontallyCentered = true;
+```
+
+`TopMargin`、`BottomMargin`、`LeftMargin` 與 `RightMargin` 的單位為英吋。`null`（預設）時使用 renderer 的預設值，`ExcelRenderer` 的左、右、上邊界為 0.75，下邊界為 0.5。值必須為 0 以上的有限數值，否則拋出 `ArgumentOutOfRangeException`。左右邊界合計須小於紙張寬度，上下邊界合計須小於紙張高度，函式庫不做檢查。
+
+`IsHorizontallyCentered` 讓列印內容在頁面上水平置中。
+
+### 頁首與頁尾
+
+`Header` 與 `Footer` 各分為 `Left`、`Center`、`Right` 三個區段，以 `AddText`、`AddPageNumber` 與 `AddTotalPages` 依序組成內容，`Clear` 清空該區段：
+
+```csharp
+sheet.PageSettings.Header.Left.AddText("A&B 公司");
+sheet.PageSettings.Footer.Center
+    .AddText("第 ").AddPageNumber()
+    .AddText(" 頁，共 ").AddTotalPages()
+    .AddText(" 頁");
+```
+
+- 文字照原樣列印，`&` 不需要跳脫，換行字元另起一行。含有 XML 不允許的字元時拋出 `ArgumentException`。
+- 每一頁的頁首與頁尾內容相同。
+- 頁首與頁尾各有 255 字的上限。長度以編碼後的 `PageHeaderFooter.FormatCode` 計算，包含區段前綴與控制碼，因此可用的文字少於 255 字。超過時 `GetLayoutDiagnostics()` 回報 `SE-LAYOUT-011`，所有匯出方法拋出 `SpreadsheetLayoutException`。
+- 有頁首時，頁首距紙張上緣為 0.3 英吋，上邊界小於 0.3 時改用上邊界；頁尾與下邊界的處理相同。0.3 英吋可容納一行文字，多行的頁首或頁尾需要加大上下邊界，避免蓋住資料。
+
 ## 重複標題列
 
 表格跨頁列印時，每一頁的頂端重複顯示標題列。啟用方式有兩種：
@@ -87,6 +120,40 @@ sheet.SetRepeatHeaderRows(new RowRange(Row: 2, RowSpan: 1));
 
 - 每個工作表只有一組重複標題列，每一頁都會重複。
 - 範圍判定只看工作表直接加入的 templates，`MergedTemplate` 內的表格需以 `SetRepeatHeaderRows` 指定。
+
+## 列印範圍
+
+工作表同時放置主表格與僅供查閱的對照表時，可指定只列印主表格：
+
+```csharp
+RecordSetTemplate<Order> orders = new(dataSource);
+orders.Columns
+    .Add("單號", x => x.Id)
+    .Add("客戶", x => x.Customer);
+
+GridTemplate reference = new GridTemplate()
+    .CreateRow()
+    .CreateRow().CreateCell("代碼對照表")
+    .CreateRow().CreateCell("A：一般訂單");
+
+sheet
+    .AddTemplate(orders)
+    .AddTemplate(reference)
+    .SetPrintArea(new CellRange(Column: 0, Row: 0, ColumnSpan: orders.ColumnSpan, RowSpan: orders.RowSpan));
+```
+
+`ColumnSpan` 與 `RowSpan` 依資料來源與欄位計算，因此要在資料來源與欄位都設定完成後才呼叫 `SetPrintArea`。
+
+範圍的 `Column` 與 `Row` 為零基索引，由呼叫端計算。主表格上方還有其他 templates 時，`Row` 是這些 templates 的 `RowSpan` 合計。`PrintArea` 未設定或設為 `null` 時列印整張工作表。列印範圍只影響列印，畫面上的工作表內容完整顯示。
+
+列印範圍可與重複標題列、`FitToPagesWide`、手動分頁及自動篩選並用。位於列印範圍上方的重複標題列仍會印在每一頁，位於範圍下方的標題列不會印出。
+
+指定的範圍無效時，`GetLayoutDiagnostics()` 會回報 `InvalidCellRange`，`ExcelRenderer` 不套用該範圍，列印整張工作表。自訂 renderer 透過 `SheetLayout.PrintArea` 取得範圍，套用前應檢查 `CellRange.IsValid`。
+
+限制如下：
+
+- 每個工作表只有一個列印範圍。
+- 範圍超出實際內容時，可能會多印出空白頁。
 
 ## 手動分頁
 
@@ -135,6 +202,16 @@ sheet.SetAutoFilterRange(new CellRange(Column: 1, Row: 2, ColumnSpan: 2, RowSpan
 `SetAutoFilterRange` 會同時啟用自動篩選。指定的範圍無效時，`GetLayoutDiagnostics()` 會回報 `InvalidCellRange`。範圍判定只看工作表直接加入的 templates，`MergedTemplate` 內的表格需以 `SetAutoFilterRange` 指定。
 
 自訂 renderer 透過 `SheetLayout.AutoFilterRange` 取得上述判定結果。值為 `null` 時，表示應使用工作表已使用的範圍。指定的範圍無效，或推算的範圍超出工作表上限 1,048,576 列或 16,384 欄時，會原樣傳入，renderer 套用前應檢查 `CellRange.IsValid`；`ExcelRenderer` 會略過自動篩選，不改用已使用的範圍。`IsAutoFilterEnabled` 為 `false` 時不需套用自動篩選。
+
+## 分組摘要列位置
+
+列分組（見 [列分組](templates.md#列分組)）的摘要列預設位於明細下方。摘要列寫在明細上方時，例如 WBS 的父項目在子項目之前，改設為 `Above`：
+
+```csharp
+sheet.SetOutlineSummaryPosition(OutlineSummaryPosition.Above);
+```
+
+此設定套用至整張工作表，同一張工作表的多個表格共用同一個位置。
 
 ## 使用 Templates
 

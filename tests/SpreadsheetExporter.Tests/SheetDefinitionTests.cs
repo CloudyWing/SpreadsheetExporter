@@ -58,6 +58,41 @@ internal class SheetDefinitionTests {
     }
 
     [Test]
+    public void SetPrintArea_ShouldStoreRangeAndReturnSameSheet() {
+        SheetDefinition sut = new SpreadsheetDocument(new NullRenderer()).CreateSheet("Sheet1");
+
+        SheetDefinition result = sut.SetPrintArea(new CellRange(0, 1, 4, 10));
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(result, Is.SameAs(sut));
+            Assert.That(sut.PrintArea, Is.EqualTo(new CellRange(0, 1, 4, 10)));
+        }
+    }
+
+    [Test]
+    public void SetPrintArea_InvalidRange_ShouldStoreWithoutThrowing() {
+        SheetDefinition sut = new SpreadsheetDocument(new NullRenderer()).CreateSheet("Sheet1");
+
+        sut.SetPrintArea(new CellRange(-1, 0, 1, 0));
+
+        Assert.That(sut.PrintArea, Is.EqualTo(new CellRange(-1, 0, 1, 0)));
+    }
+
+    [Test]
+    public void PrintArea_ShouldDefaultToNullAndBeClearedByNull() {
+        SheetDefinition sut = new SpreadsheetDocument(new NullRenderer()).CreateSheet("Sheet1");
+        CellRange? initial = sut.PrintArea;
+        sut.SetPrintArea(new CellRange(0, 0, 1, 1));
+
+        sut.PrintArea = null;
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(initial, Is.Null);
+            Assert.That(sut.PrintArea, Is.Null);
+        }
+    }
+
+    [Test]
     public void SetRepeatHeaderRows_ShouldStoreRowsAndEnable() {
         SpreadsheetDocument document = new(new NullRenderer());
         SheetDefinition sut = document.CreateSheet("Sheet1");
@@ -194,5 +229,19 @@ internal class SheetDefinitionTests {
         public string FileNameExtension => ".test";
 
         public byte[] Render(IEnumerable<SheetLayout> contexts) => [];
+    }
+
+    [Test]
+    public void SetOutlineSummaryPosition_ShouldSetPositionAndReturnSameSheet() {
+        SheetDefinition sheet = new SpreadsheetDocument(new NullRenderer()).CreateSheet();
+        OutlineSummaryPosition initial = sheet.OutlineSummaryPosition;
+
+        SheetDefinition result = sheet.SetOutlineSummaryPosition(OutlineSummaryPosition.Above);
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(initial, Is.EqualTo(OutlineSummaryPosition.Below));
+            Assert.That(sheet.OutlineSummaryPosition, Is.EqualTo(OutlineSummaryPosition.Above));
+            Assert.That(result, Is.SameAs(sheet));
+        }
     }
 }

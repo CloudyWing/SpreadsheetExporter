@@ -125,6 +125,37 @@ SpreadsheetManager.SetRenderer(static () => new ExcelRenderer(new ExcelRendererO
 
 此選項預設關閉，限制與細節見 [輸出前計算公式](./docs/articles/spreadsheet-document.md#輸出前計算公式)。
 
+## 列印、圖片與導覽
+
+頁首頁尾與圖片的設定方式如下：
+
+```csharp
+CellImage logo = new(File.ReadAllBytes("logo.png")) { Width = 120 };
+GridTemplate title = new();
+title.CreateRow(48).CreateCell(cell => cell.ImageGenerator = (_, _) => logo);
+
+SheetDefinition sheet = document.CreateSheet("Report");
+sheet.AddTemplate(title);
+sheet.PageSettings.Header.Left.AddText("A&B 公司");
+sheet.PageSettings.Footer.Center
+    .AddText("第 ").AddPageNumber()
+    .AddText(" 頁，共 ").AddTotalPages()
+    .AddText(" 頁");
+```
+
+使用前請注意下列限制：
+
+- 受保護的工作表無法展開或收合列分組。
+- 點選連結不會展開已收合的列。
+- 同一張圖片每放置一次，檔案就多一份圖片內容，重複使用的 Logo 請先壓縮。
+
+詳細說明：
+
+- [圖片](./docs/articles/templates.md#圖片)、[超連結](./docs/articles/templates.md#超連結)、[列分組](./docs/articles/templates.md#列分組)
+- [頁面設定](./docs/articles/sheet-definition.md#頁面設定)、[列印範圍](./docs/articles/sheet-definition.md#列印範圍)
+- [文件層級設定](./docs/articles/spreadsheet-document.md#文件層級設定)
+- [框線樣式](./docs/articles/customization.md)
+
 ## Sample 與 Benchmark
 
 ### 執行 Sample

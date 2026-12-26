@@ -53,4 +53,39 @@ public sealed record RendererCapabilities {
     /// Gets a value indicating whether the renderer supports page settings.
     /// </summary>
     public bool SupportsPageSettings { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether the renderer supports per-side borders and border colors.
+    /// </summary>
+    public bool SupportsCellBorderSides { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether the renderer supports row outline grouping.
+    /// </summary>
+    public bool SupportsRowOutlines { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether the renderer supports cell images.
+    /// </summary>
+    public bool SupportsImages { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether the renderer supports page headers and footers.
+    /// </summary>
+    public bool SupportsHeaderFooter { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether the renderer supports page margins and horizontal centering.
+    /// </summary>
+    public bool SupportsPageMargins { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether the renderer supports document properties.
+    /// </summary>
+    public bool SupportsDocumentProperties { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether the renderer supports print areas.
+    /// </summary>
+    public bool SupportsPrintArea { get; init; }
 }

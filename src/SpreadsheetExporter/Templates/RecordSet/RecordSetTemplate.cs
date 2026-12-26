@@ -68,6 +68,24 @@ public class RecordSetTemplate<T> : ISheetTemplate, ITableTemplate, IColumnWidth
     public double? RecordHeight { get; set; }
 
     /// <summary>
+    /// Gets or sets the selector that returns the outline level of each record row.
+    /// </summary>
+    /// <value>
+    /// A function that returns a level between 0 and 7, where 0 means the row is not grouped,
+    /// or <see langword="null"/> to group no rows. Header rows are never grouped. Default is <see langword="null"/>.
+    /// </value>
+    public Func<T, int>? RecordOutlineLevelSelector { get; set; }
+
+    /// <summary>
+    /// Gets or sets the selector that returns the anchor name of each record row.
+    /// </summary>
+    /// <value>
+    /// A function whose result is assigned to <see cref="Cell.AnchorName"/> of the first cell of the record row,
+    /// or <see langword="null"/> to declare no anchors. Default is <see langword="null"/>.
+    /// </value>
+    public Func<T, string?>? RecordAnchorNameSelector { get; set; }
+
+    /// <summary>
     /// Gets the column span.
     /// </summary>
     /// <value>The column span.</value>
@@ -99,8 +117,11 @@ public class RecordSetTemplate<T> : ISheetTemplate, ITableTemplate, IColumnWidth
     private IEnumerable<Cell> GetRecordCells() {
         Point point = new(0, Columns.RowSpan);
         foreach (T record in CachedDataSource!) {
+            // 錨點只標在該筆資料的第一個儲存格
+            string? anchorName = RecordAnchorNameSelector?.Invoke(record);
             foreach (RecordSetColumnBase<T> column in Columns.LeafColumns) {
                 Cell cell = new() {
+                    AnchorName = point.X == 0 ? anchorName : null,
                     CellStyleGenerator = (cellIndex, rowIndex) => column.GetFieldStyle(new RecordContext<T>(cellIndex, rowIndex, record)),
                     Point = point,
                     Size = new Size(column.ColumnSpan, 1)
@@ -132,9 +153,43 @@ public class RecordSetTemplate<T> : ISheetTemplate, ITableTemplate, IColumnWidth
     }
 
     /// <inheritdoc/>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <see cref="RecordOutlineLevelSelector"/> returns a level that is not between 0 and 7.
+    /// </exception>
     public TemplateLayout GetLayout() {
         Columns.CalculatePoints(Point.Empty);
-        return new TemplateLayout(GetCells(), RowSpan, GetRowHeights());
+        Dictionary<int, int> rowOutlineLevels = GetRowOutlineLevels();
+        return new TemplateLayout(GetCells(), RowSpan, GetRowHeights()) {
+            RowOutlineLevels = rowOutlineLevels
+        };
+    }
+
+    private Dictionary<int, int> GetRowOutlineLevels() {
+        Dictionary<int, int> levels = [];
+        if (RecordOutlineLevelSelector is null) {
+            return levels;
+        }
+
+        int recordIndex = 0;
+        foreach (T record in CachedDataSource!) {
+            int level = RecordOutlineLevelSelector(record);
+            if (level is < 0 or > ExcelWorksheetLimits.MaxOutlineLevel) {
+                throw new ArgumentOutOfRangeException(
+                    nameof(RecordOutlineLevelSelector),
+                    level,
+                    $"Outline level of record {recordIndex} must be between 0 and "
+                    + $"{ExcelWorksheetLimits.MaxOutlineLevel}."
+                );
+            }
+
+            if (level > 0) {
+                levels[Columns.RowSpan + recordIndex] = level;
+            }
+
+            recordIndex++;
+        }
+
+        return levels;
     }
 
     private IEnumerable<Cell> GetCells() {

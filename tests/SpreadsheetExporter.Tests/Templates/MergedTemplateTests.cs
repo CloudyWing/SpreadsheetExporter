@@ -1,5 +1,7 @@
 ﻿using System.Drawing;
 using CloudyWing.SpreadsheetExporter.Templates;
+using CloudyWing.SpreadsheetExporter.Templates.Grid;
+using CloudyWing.SpreadsheetExporter.Templates.RecordSet;
 
 namespace CloudyWing.SpreadsheetExporter.Tests.Templates {
     [TestFixture]
@@ -88,6 +90,23 @@ namespace CloudyWing.SpreadsheetExporter.Tests.Templates {
                 Assert.That(hyperlink, Is.InstanceOf<ExternalHyperlink>());
                 Assert.That(calls, Is.EqualTo(new[] { (0, 2) }));
             });
+        }
+
+        [Test]
+        public void GetLayout_WithRowOutlineLevels_ShouldShiftRowIndexes() {
+            RecordSetTemplate<Tuple<int>> grouped = new([Tuple.Create(1), Tuple.Create(2)]) {
+                RecordOutlineLevelSelector = x => x.Item1
+            };
+            grouped.Columns.Add("Value", x => x.Item1);
+            MergedTemplate inner = new(new GridTemplate().CreateRow().CreateCell("title"), grouped);
+            MergedTemplate sut = new(new GridTemplate().CreateRow().CreateCell("head"), inner);
+
+            TemplateLayout layout = sut.GetLayout();
+
+            Assert.That(
+                layout.RowOutlineLevels,
+                Is.EquivalentTo(new Dictionary<int, int> { [3] = 1, [4] = 2 })
+            );
         }
     }
 }

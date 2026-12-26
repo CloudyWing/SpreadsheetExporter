@@ -5,6 +5,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using ClosedXML.Excel;
+using ClosedXML.Excel.Drawings;
 using OpenXmlPackaging = DocumentFormat.OpenXml.Packaging;
 using OpenXmlSpreadsheet = DocumentFormat.OpenXml.Spreadsheet;
 
@@ -17,6 +18,9 @@ public class ExcelRenderer : ISpreadsheetRendererWithCapabilities, ISpreadsheetS
     private const int MaxListFormulaLength = 255;
     private const string ClosedXmlDefaultFontName = "Calibri";
     private const int ClosedXmlDefaultFontSize = 11;
+    private const int MaxHeaderFooterLength = 255;
+    // 單位為英吋，容納一行文字
+    private const double HeaderFooterDistance = 0.3;
     private static readonly RendererCapabilities excelCapabilities = new() {
         SupportsStyles = true,
         SupportsMergedCells = true,
@@ -27,7 +31,14 @@ public class ExcelRenderer : ISpreadsheetRendererWithCapabilities, ISpreadsheetS
         SupportsAutoFilter = true,
         SupportsMultipleSheets = true,
         SupportsWorksheetProtection = true,
-        SupportsPageSettings = true
+        SupportsPageSettings = true,
+        SupportsCellBorderSides = true,
+        SupportsRowOutlines = true,
+        SupportsImages = true,
+        SupportsHeaderFooter = true,
+        SupportsPageMargins = true,
+        SupportsDocumentProperties = true,
+        SupportsPrintArea = true
     };
     private readonly ExcelRendererOptions options;
 
@@ -129,6 +140,11 @@ public class ExcelRenderer : ISpreadsheetRendererWithCapabilities, ISpreadsheetS
                 SetDefaultFont(workbook, defaultFont);
             }
 
+            // 屬性屬於整份文件，沿用第一個 layout 的設定
+            if (contextArray.FirstOrDefault()?.DocumentProperties is DocumentProperties properties) {
+                SetDocumentProperties(workbook, properties);
+            }
+
             foreach (SheetLayout context in contextArray) {
                 ArgumentNullException.ThrowIfNull(context);
 
@@ -157,12 +173,30 @@ public class ExcelRenderer : ISpreadsheetRendererWithCapabilities, ISpreadsheetS
         SetSheetCells(worksheet, context.Cells);
         SetColumnWidths(worksheet, context.ColumnWidths);
         SetRowHeights(worksheet, context.RowHeights);
+        SetRowOutlines(worksheet, context);
         SetPageSettings(worksheet, context.PageSettings);
+        SetPrintArea(worksheet, context);
         SetRepeatHeaderRows(worksheet, context);
         SetPageBreaks(worksheet, context);
         SetFreezePanes(worksheet, context.FreezePanes);
         SetAutoFilter(worksheet, context);
         SetProtection(worksheet, context);
+    }
+
+    private static void SetRowOutlines(IXLWorksheet worksheet, SheetLayout layout) {
+        if (!layout.RowOutlineLevels.Values.Any(x => x > 0)) {
+            return;
+        }
+
+        foreach (KeyValuePair<int, int> pair in layout.RowOutlineLevels) {
+            if (pair.Value > 0) {
+                worksheet.Row(pair.Key + 1).OutlineLevel = pair.Value;
+            }
+        }
+
+        worksheet.Outline.SummaryVLocation = layout.OutlineSummaryPosition == OutlineSummaryPosition.Above
+            ? XLOutlineSummaryVLocation.Top
+            : XLOutlineSummaryVLocation.Bottom;
     }
 
     private static CellFont? GetDefaultFont(SheetLayout[] contexts) {
@@ -229,6 +263,24 @@ public class ExcelRenderer : ISpreadsheetRendererWithCapabilities, ISpreadsheetS
         stylesheet.Save();
     }
 
+    private static void SetDocumentProperties(XLWorkbook workbook, DocumentProperties properties) {
+        if (!string.IsNullOrEmpty(properties.Title)) {
+            workbook.Properties.Title = properties.Title;
+        }
+
+        if (!string.IsNullOrEmpty(properties.Author)) {
+            workbook.Properties.Author = properties.Author;
+        }
+
+        if (!string.IsNullOrEmpty(properties.Company)) {
+            workbook.Properties.Company = properties.Company;
+        }
+
+        if (!string.IsNullOrEmpty(properties.Subject)) {
+            workbook.Properties.Subject = properties.Subject;
+        }
+    }
+
     private static void SetDefaultFont(XLWorkbook workbook, CellFont font) {
         SetFont(workbook.Style.Font, font);
     }
@@ -240,6 +292,8 @@ public class ExcelRenderer : ISpreadsheetRendererWithCapabilities, ISpreadsheetS
     }
 
     private static void SetSheetCells(IXLWorksheet worksheet, IReadOnlyList<Cell> cells) {
+        Dictionary<(IXLStyle Initial, CellStyle Requested), IXLStyle> appliedStyles = [];
+
         foreach (Cell cell in cells) {
             int firstRow = cell.Point.Y + 1;
             int firstColumn = cell.Point.X + 1;
@@ -258,9 +312,14 @@ public class ExcelRenderer : ISpreadsheetRendererWithCapabilities, ISpreadsheetS
                 ApplyHyperlink(worksheet, xlCell, hyperlink);
             }
 
+            // 圖片以左上角儲存格為錨點，合併範圍也相同
+            if (cell.GetImage() is CellImage image) {
+                AddImage(worksheet, xlCell, image);
+            }
+
             // 單一儲存格直接操作 cell，避免每格都建立並追蹤一個 IXLRange
             if (cell.Size.Width == 1 && cell.Size.Height == 1) {
-                SetCellStyle(xlCell.Style, cell.GetCellStyle());
+                SetSingleCellStyle(xlCell, cell.GetCellStyle(), appliedStyles);
 
                 if (cell.GetDataValidation() is DataValidation cellValidation) {
                     SetDataValidation(xlCell.CreateDataValidation(), cellValidation);
@@ -274,7 +333,20 @@ public class ExcelRenderer : ISpreadsheetRendererWithCapabilities, ISpreadsheetS
             IXLRange range = worksheet.Range(firstRow, firstColumn, lastRow, lastColumn);
             range.Merge();
 
-            SetCellStyle(range.Style, cell.GetCellStyle());
+            CellStyle rangeStyle = cell.GetCellStyle();
+            SetCellStyle(range.Style, rangeStyle);
+            if (HasCustomBorder(rangeStyle)) {
+                // 框線設在 range.Style 會讓範圍內每一列與每一欄都畫線，因此只設在最外側的列與欄
+                SetBorderSides(
+                    range.FirstRow().Style,
+                    range.LastRow().Style,
+                    range.FirstColumn().Style,
+                    range.LastColumn().Style,
+                    rangeStyle
+                );
+            } else {
+                SetOutsideBorder(range.Style, rangeStyle);
+            }
 
             if (cell.GetDataValidation() is DataValidation rangeValidation) {
                 SetDataValidation(range.CreateDataValidation(), rangeValidation);
@@ -286,6 +358,10 @@ public class ExcelRenderer : ISpreadsheetRendererWithCapabilities, ISpreadsheetS
         XLHyperlink xlHyperlink = hyperlink switch {
             ExternalHyperlink external => new XLHyperlink(external.Uri, external.Tooltip ?? ""),
             WorkbookHyperlink workbook => new XLHyperlink(workbook.Reference, workbook.Tooltip ?? ""),
+            AnchorHyperlink anchor => throw new NotSupportedException(
+                $"Anchor link '{anchor.AnchorName}' is not resolved. "
+                + "Export documents that use anchor links through SpreadsheetDocument."
+            ),
             _ => throw new NotSupportedException($"Hyperlink type '{hyperlink.GetType().FullName}' is not supported.")
         };
 
@@ -298,17 +374,72 @@ public class ExcelRenderer : ISpreadsheetRendererWithCapabilities, ISpreadsheetS
         xlCell.Style.Font.SetUnderline(worksheet.Style.Font.Underline);
     }
 
+    private static void AddImage(IXLWorksheet worksheet, IXLCell xlCell, CellImage image) {
+        using MemoryStream stream = CreatePictureStream(image);
+        // 缺少位置或大小時，Excel 會把圖片壓縮在第一個儲存格內
+        worksheet.AddPicture(stream)
+            .MoveTo(xlCell, image.OffsetX, image.OffsetY)
+            .WithSize(image.RenderedWidth, image.RenderedHeight)
+            .WithPlacement(XLPicturePlacement.Move);
+    }
+
+    private static MemoryStream CreatePictureStream(CellImage image) {
+        ReadOnlySpan<byte> content = image.Content.Span;
+        if (image.Format != CellImageFormat.Jpeg || StartsWithKnownJpegSegment(content)) {
+            return new MemoryStream(content.ToArray(), writable: false);
+        }
+
+        // ClosedXML 無法辨識部分合法的 JPEG，第一段不是 JFIF 或 Exif 時，在 SOI 之後補上沒有任何標籤的 Exif 段。
+        // 不補 JFIF 段，因為 JFIF 宣告像素為 YCbCr，以 RGB 儲存的 JPEG 會因此顯示成錯誤的顏色
+        ReadOnlySpan<byte> exifSegment = [
+            0xFF, 0xE1, 0x00, 0x16, 0x45, 0x78, 0x69, 0x66, 0x00, 0x00, 0x49, 0x49,
+            0x2A, 0x00, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
+        ];
+        MemoryStream stream = new(content.Length + exifSegment.Length);
+        stream.Write(content[..2]);
+        stream.Write(exifSegment);
+        stream.Write(content[2..]);
+        stream.Position = 0;
+        return stream;
+    }
+
+    private static bool StartsWithKnownJpegSegment(ReadOnlySpan<byte> content) {
+        // 前 6 位元組為 SOI、APPn 標記與段落長度，之後是識別字串
+        if (content.Length < 11 || content[2] != 0xFF) {
+            return false;
+        }
+
+        ReadOnlySpan<byte> identifier = content[6..];
+        return (content[3] == 0xE0 && identifier.StartsWith("JFIF\0"u8))
+            || (content[3] == 0xE1 && identifier.StartsWith("Exif\0\0"u8));
+    }
+
+    private static void SetSingleCellStyle(
+        IXLCell xlCell,
+        CellStyle style,
+        Dictionary<(IXLStyle Initial, CellStyle Requested), IXLStyle> appliedStyles
+    ) {
+        // ClosedXML 每設定一項樣式都要重新查找整組樣式，因此相同的結果只計算一次。
+        // ClosedXML 會依值自動設定日期格式等樣式，套用前的樣式不同時結果也不同，因此一併作為鍵
+        (IXLStyle Initial, CellStyle Requested) key = (xlCell.Style, style);
+        if (appliedStyles.TryGetValue(key, out IXLStyle? appliedStyle)) {
+            xlCell.Style = appliedStyle;
+            return;
+        }
+
+        // 每次讀取 xlCell.Style 都會取得新的物件，這裡的修改不會影響 key 內的樣式
+        IXLStyle xlStyle = xlCell.Style;
+        SetCellStyle(xlStyle, style);
+        // SetOutsideBorder 會為每個儲存格建立並追蹤 IXLRange，單一儲存格改為逐邊設定
+        SetBorderSides(xlStyle, xlStyle, xlStyle, xlStyle, style);
+        appliedStyles.Add(key, xlCell.Style);
+    }
+
     private static void SetCellStyle(IXLStyle xlStyle, CellStyle style) {
         xlStyle.Alignment.SetHorizontal(ToHorizontalAlignment(style.HorizontalAlignment));
         xlStyle.Alignment.SetVertical(ToVerticalAlignment(style.VerticalAlignment));
         xlStyle.Alignment.SetWrapText(style.WrapText);
         xlStyle.Protection.SetLocked(style.IsLocked);
-
-        if (style.BorderStyle != BorderLineStyle.None) {
-            xlStyle.Border.SetOutsideBorder(ToBorderStyle(style.BorderStyle));
-        } else if (style.HasBorder) {
-            xlStyle.Border.SetOutsideBorder(XLBorderStyleValues.Thin);
-        }
 
         if (HasColor(style.BackgroundColor)) {
             xlStyle.Fill.SetBackgroundColor(XLColor.FromColor(style.BackgroundColor));
@@ -319,6 +450,62 @@ public class ExcelRenderer : ISpreadsheetRendererWithCapabilities, ISpreadsheetS
         }
 
         SetFont(xlStyle.Font, style.Font);
+    }
+
+    private static bool HasCustomBorder(CellStyle style) {
+        return style.TopBorderStyle.HasValue
+            || style.BottomBorderStyle.HasValue
+            || style.LeftBorderStyle.HasValue
+            || style.RightBorderStyle.HasValue
+            || HasColor(style.BorderColor);
+    }
+
+    private static void SetOutsideBorder(IXLStyle xlStyle, CellStyle style) {
+        if (style.BorderStyle != BorderLineStyle.None) {
+            xlStyle.Border.SetOutsideBorder(ToBorderStyle(style.BorderStyle));
+        } else if (style.HasBorder) {
+            xlStyle.Border.SetOutsideBorder(XLBorderStyleValues.Thin);
+        }
+    }
+
+    private static void SetBorderSides(IXLStyle top, IXLStyle bottom, IXLStyle left, IXLStyle right, CellStyle style) {
+        BorderLineStyle fallback = style.BorderStyle != BorderLineStyle.None
+            ? style.BorderStyle
+            : style.HasBorder ? BorderLineStyle.Thin : BorderLineStyle.None;
+
+        if (ToBorderStyle(style.TopBorderStyle ?? fallback) is var topStyle && topStyle != XLBorderStyleValues.None) {
+            top.Border.TopBorder = topStyle;
+            if (HasColor(style.BorderColor)) {
+                top.Border.TopBorderColor = XLColor.FromColor(style.BorderColor);
+            }
+        }
+
+        if (ToBorderStyle(style.BottomBorderStyle ?? fallback) is var bottomStyle
+            && bottomStyle != XLBorderStyleValues.None
+        ) {
+            bottom.Border.BottomBorder = bottomStyle;
+            if (HasColor(style.BorderColor)) {
+                bottom.Border.BottomBorderColor = XLColor.FromColor(style.BorderColor);
+            }
+        }
+
+        if (ToBorderStyle(style.LeftBorderStyle ?? fallback) is var leftStyle
+            && leftStyle != XLBorderStyleValues.None
+        ) {
+            left.Border.LeftBorder = leftStyle;
+            if (HasColor(style.BorderColor)) {
+                left.Border.LeftBorderColor = XLColor.FromColor(style.BorderColor);
+            }
+        }
+
+        if (ToBorderStyle(style.RightBorderStyle ?? fallback) is var rightStyle
+            && rightStyle != XLBorderStyleValues.None
+        ) {
+            right.Border.RightBorder = rightStyle;
+            if (HasColor(style.BorderColor)) {
+                right.Border.RightBorderColor = XLColor.FromColor(style.BorderColor);
+            }
+        }
     }
 
     private static void SetFont(IXLFont xlFont, CellFont font) {
@@ -393,6 +580,81 @@ public class ExcelRenderer : ISpreadsheetRendererWithCapabilities, ISpreadsheetS
 
         if (settings.FitToPagesWide is int pagesWide) {
             worksheet.PageSetup.FitToPages(pagesWide, 0);
+        }
+
+        SetPageMargins(worksheet, settings);
+        SetHeaderFooter(worksheet, settings);
+    }
+
+    private static void SetPageMargins(IXLWorksheet worksheet, PageSettings settings) {
+        IXLMargins margins = worksheet.PageSetup.Margins;
+        if (settings.TopMargin is double top) {
+            margins.Top = top;
+        }
+
+        if (settings.BottomMargin is double bottom) {
+            margins.Bottom = bottom;
+        }
+
+        if (settings.LeftMargin is double left) {
+            margins.Left = left;
+        }
+
+        if (settings.RightMargin is double right) {
+            margins.Right = right;
+        }
+
+        if (settings.IsHorizontallyCentered) {
+            worksheet.PageSetup.CenterHorizontally = true;
+        }
+    }
+
+    private static void SetHeaderFooter(IXLWorksheet worksheet, PageSettings settings) {
+        IXLMargins margins = worksheet.PageSetup.Margins;
+
+        // ClosedXML 預設的頁尾距離大於下邊界，頁尾會蓋住最後幾列資料，因此一併調整
+        if (AddHeaderFooter(worksheet.PageSetup.Header, settings.Header, nameof(PageSettings.Header))) {
+            margins.Header = Math.Min(HeaderFooterDistance, margins.Top);
+        }
+
+        if (AddHeaderFooter(worksheet.PageSetup.Footer, settings.Footer, nameof(PageSettings.Footer))) {
+            margins.Footer = Math.Min(HeaderFooterDistance, margins.Bottom);
+        }
+    }
+
+    private static bool AddHeaderFooter(IXLHeaderFooter target, PageHeaderFooter source, string name) {
+        int length = source.FormatCode.Length;
+        if (length == 0) {
+            return false;
+        }
+
+        // 經 SpreadsheetDocument 匯出時已由版面診斷擋下，只有直接呼叫 renderer 時會發生
+        if (length > MaxHeaderFooterLength) {
+            throw new InvalidOperationException(
+                $"The page {name.ToLowerInvariant()} is {length} characters long, "
+                + $"which exceeds the limit of {MaxHeaderFooterLength}."
+            );
+        }
+
+        AddSection(target.Left, source.Left);
+        AddSection(target.Center, source.Center);
+        AddSection(target.Right, source.Right);
+        return true;
+    }
+
+    private static void AddSection(IXLHFItem target, HeaderFooterSection source) {
+        string formatCode = source.FormatCode;
+        if (formatCode.Length > 0) {
+            target.AddText(formatCode);
+        }
+    }
+
+    private static void SetPrintArea(IXLWorksheet worksheet, SheetLayout context) {
+        // 無效範圍已由版面診斷回報，這裡略過不寫
+        if (context.PrintArea is CellRange range && range.IsValid) {
+            worksheet.PageSetup.PrintAreas.Add(
+                range.Row + 1, range.Column + 1, range.LastRow + 1, range.LastColumn + 1
+            );
         }
     }
 

@@ -116,6 +116,38 @@ template.Columns
 - `GetLayoutDiagnostics()` 與 `ValidateLayout()` 對超出上限的儲存格範圍與自動篩選範圍回報 `SE-LAYOUT-001`。呼叫這兩個 API，或以 `ExportOptions.ValidateLayout` 啟用驗證匯出的既有程式碼，若範圍超出上限，升級後會收到診斷或 `SpreadsheetLayoutException`。
 - 未啟用驗證時，`ExcelRenderer` 遇到無效的自動篩選範圍會略過自動篩選。先前會直接交給 ClosedXML 建立範圍。
 
+## v3.5 → v3.6
+
+本節整理既有程式碼升級後可能觀察到的行為變更。新增的 API 請參考各主題文件。
+
+### 超連結 generator 的呼叫時點
+
+匯出時，函式庫先呼叫每個儲存格的超連結 generator 以解析 `AnchorHyperlink`，再呼叫 renderer。`GetLayoutDiagnostics()` 對每個儲存格呼叫超連結 generator 兩次。generator 須無副作用且每次回傳相同結果。
+
+### 儲存格清單的列舉次數
+
+工作表只有一個模板時，匯出在呼叫 renderer 之前會多列舉一次 `TemplateLayout.Cells`。工作表含超連結時另外列舉一次，並先建成清單再交給 renderer。自訂模板若在列舉時才產生儲存格，清單須能重複列舉，且每次內容相同。
+
+### Renderer 能力檢查
+
+`GetRendererCapabilityDiagnostics()`，以及 `ExportOptions.ValidateCapabilities` 啟用的匯出，需要判斷儲存格是否使用單邊框線或 `BorderColor`。renderer 未宣告 `SupportsCellBorderSides` 時，每個儲存格的 `CellStyleGenerator` 最多多呼叫一次，找到第一個使用這些設定的儲存格後不再呼叫。
+
+自訂 renderer 支援本版新增的功能時，須在 `RendererCapabilities` 宣告對應的旗標，否則使用該功能的文件會收到 `SE-RENDERER-001`。旗標清單見 [Renderer 能力宣告](spreadsheet-document.md#renderer-能力宣告)。
+
+列印範圍使用獨立的 `SupportsPrintArea`，宣告 `SupportsPageSettings` 不代表支援列印範圍。
+
+### 列印範圍與 `ExcelRenderer` 子類別
+
+`ExcelRenderer` 子類別若在 `OnSheetCreated` 自行設定列印範圍，改用 [`SheetDefinition.PrintArea`](sheet-definition.md#列印範圍) 時須移除原本的設定，否則檔案會有兩個列印範圍。未使用 `PrintArea` 時行為不變。
+
+### JSON 字串含不成對的代理字元
+
+`FromJson(...)` 與內建 parser 讀取的字串值或屬性名稱以跳脫序列寫入不成對的代理字元（例如 `"\ud800"`）時，會拋出 `FormatException`，訊息附 `SE-JSON-003` 與 JSON path。先前會拋出沒有診斷代碼的 `InvalidOperationException`，以 `catch (InvalidOperationException)` 處理這類輸入的既有程式碼須改為攔截 `FormatException`。屬性名稱無法解碼時，路徑指向該屬性所在的物件。自訂 JSON parser 自行呼叫 `JsonElement.GetString()` 時不在此變更範圍。
+
+### JSON 物件含空白的屬性名稱
+
+`ColumnWidths`、`Metadata`、`Records`，以及儲存格 `Value` 等可放入物件的值，含有空白的屬性名稱（例如 `{ "": 1 }`）時，會拋出 `FormatException`，訊息附 `SE-JSON-003` 與該物件的 JSON path。先前會拋出沒有診斷代碼的 `ArgumentException`，以 `catch (ArgumentException)` 處理這類輸入的既有程式碼須改為攔截 `FormatException`。
+
 ## 相關文件
 
 - [入門指南](getting-started.md)
