@@ -14,7 +14,8 @@ namespace CloudyWing.SpreadsheetExporter.Renderer.ClosedXML;
 /// <summary>
 /// Renders spreadsheet data to Excel (.xlsx) format using ClosedXML.
 /// </summary>
-public class ExcelRenderer : ISpreadsheetRendererWithCapabilities, ISpreadsheetStreamRenderer {
+public class ExcelRenderer
+    : ISpreadsheetRendererWithCapabilities, ISpreadsheetStreamRenderer, ISpreadsheetFormulaDiagnosticsRenderer {
     private const int MaxListFormulaLength = 255;
     private const string ClosedXmlDefaultFontName = "Calibri";
     private const int ClosedXmlDefaultFontSize = 11;
@@ -38,7 +39,8 @@ public class ExcelRenderer : ISpreadsheetRendererWithCapabilities, ISpreadsheetS
         SupportsHeaderFooter = true,
         SupportsPageMargins = true,
         SupportsDocumentProperties = true,
-        SupportsPrintArea = true
+        SupportsPrintArea = true,
+        SupportsFormulaDiagnostics = true
     };
     private readonly ExcelRendererOptions options;
 
@@ -74,13 +76,12 @@ public class ExcelRenderer : ISpreadsheetRendererWithCapabilities, ISpreadsheetS
 
         SheetLayout[] layouts = [.. contexts];
 
-        using XLWorkbook workbook = CreateWorkbook(layouts);
+        RejectedFormulas rejected = new();
+        using XLWorkbook workbook = CreateWorkbook(layouts, rejected);
+        (UnparsableFormulaIsolation? isolation, bool rewritesFormulas) = PrepareFormulas(workbook, rejected);
         using MemoryStream stream = new();
         SaveWorkbook(workbook, stream);
-
-        if (GetDefaultFont(layouts) is CellFont defaultFont && ShouldRewriteNormalFont(defaultFont)) {
-            ApplyNormalFont(stream, defaultFont);
-        }
+        RewritePackage(workbook, stream, isolation, rewritesFormulas, GetNormalFontToRewrite(layouts));
 
         return stream.ToArray();
     }
@@ -95,30 +96,98 @@ public class ExcelRenderer : ISpreadsheetRendererWithCapabilities, ISpreadsheetS
     /// </exception>
     /// <exception cref="ArgumentException"><paramref name="stream"/> is not writable.</exception>
     /// <remarks>
-    /// When the default font is set and differs from Calibri 11, the complete workbook is first built in memory
-    /// and then written to <paramref name="stream"/>, so the peak memory usage is similar to
-    /// <see cref="Render(IEnumerable{SheetLayout})"/>. In this case the stream does not need to be readable or seekable.
+    /// <para>
+    /// The complete workbook is first built in memory and then written to <paramref name="stream"/> in these cases:
+    /// a default font is set whose name or size differs from Calibri 11; a formula has to be replaced during saving
+    /// because it cannot be parsed; or <see cref="ExcelRendererOptions.EvaluateFormulas"/> is <see langword="true"/>
+    /// and some formulas cannot be calculated, for example because of a circular reference. In these cases the peak
+    /// memory usage is similar to <see cref="Render(IEnumerable{SheetLayout})"/>.
+    /// </para>
+    /// <para>
+    /// The stream does not need to be readable or seekable.
+    /// </para>
     /// </remarks>
     public void Render(IEnumerable<SheetLayout> layouts, Stream stream) {
+        ValidateStreamRenderArguments(layouts, stream);
+
+        SheetLayout[] contexts = [.. layouts];
+
+        RejectedFormulas rejected = new();
+        using XLWorkbook workbook = CreateWorkbook(contexts, rejected);
+        WriteWorkbook(workbook, contexts, stream, rejected);
+    }
+
+    /// <inheritdoc/>
+    public IReadOnlyList<FormulaDiagnostic> RenderWithFormulaDiagnostics(
+        IEnumerable<SheetLayout> layouts, Stream stream
+    ) {
+        ValidateStreamRenderArguments(layouts, stream);
+
+        SheetLayout[] contexts = [.. layouts];
+
+        RejectedFormulas rejected = new();
+        using XLWorkbook workbook = CreateWorkbook(contexts, rejected);
+        UnparsableFormulaIsolation? isolation = WriteWorkbook(workbook, contexts, stream, rejected);
+        return FormulaDiagnosticReader.Read(workbook, options.EvaluateFormulas, isolation);
+    }
+
+    private static void ValidateStreamRenderArguments(IEnumerable<SheetLayout> layouts, Stream stream) {
         ArgumentNullException.ThrowIfNull(layouts);
         ArgumentNullException.ThrowIfNull(stream);
         if (!stream.CanWrite) {
             throw new ArgumentException("Stream must be writable.", nameof(stream));
         }
+    }
 
-        SheetLayout[] contexts = [.. layouts];
-
-        using XLWorkbook workbook = CreateWorkbook(contexts);
-        if (GetDefaultFont(contexts) is not CellFont defaultFont || !ShouldRewriteNormalFont(defaultFont)) {
+    private UnparsableFormulaIsolation? WriteWorkbook(
+        XLWorkbook workbook, SheetLayout[] contexts, Stream stream, RejectedFormulas rejected
+    ) {
+        CellFont? normalFont = GetNormalFontToRewrite(contexts);
+        (UnparsableFormulaIsolation? isolation, bool rewritesFormulas) = PrepareFormulas(workbook, rejected);
+        if (normalFont is null && !rewritesFormulas) {
             SaveWorkbook(workbook, stream);
-            return;
+            return isolation;
         }
 
-        // 改寫 Normal 字型需要可讀寫、可定位的串流，呼叫端的串流不保證具備，因此先存到記憶體再整份寫出
+        // 改寫套件需要可讀寫、可定位的串流，呼叫端的串流不保證具備，因此先存到記憶體再整份寫出
         using MemoryStream buffer = new();
         SaveWorkbook(workbook, buffer);
-        ApplyNormalFont(buffer, defaultFont);
+        RewritePackage(workbook, buffer, isolation, rewritesFormulas, normalFont);
         buffer.WriteTo(stream);
+        return isolation;
+    }
+
+    private (UnparsableFormulaIsolation? Isolation, bool RewritesFormulas) PrepareFormulas(
+        XLWorkbook workbook, RejectedFormulas rejected
+    ) {
+        UnparsableFormulaIsolation? isolation = UnparsableFormulaIsolation.Isolate(
+            workbook, options.EvaluateFormulas, rejected
+        );
+        if (options.EvaluateFormulas && isolation is null && workbook.Worksheets
+            .SelectMany(UnparsableFormulaIsolation.GetFormulaCells)
+            .Any(UnparsableFormulaIsolation.IsFirstCellReplaced)
+        ) {
+            // 陣列公式的結果會寫入整個範圍，先計算會蓋掉第一格後來改放的內容，因此只由 SaveAs 逐格計算
+            return (null, true);
+        }
+
+        // 存檔前先算一次，才能在寫出任何內容前得知是否需要改寫；全部算完時 SaveAs 不再重複計算
+        bool isIncomplete = options.EvaluateFormulas && !WorkbookCalculator.TryCalculateAll(workbook);
+
+        return (isolation, isolation is not null || isIncomplete);
+    }
+
+    private void RewritePackage(
+        XLWorkbook workbook, MemoryStream package, UnparsableFormulaIsolation? isolation, bool rewritesFormulas,
+        CellFont? normalFont
+    ) {
+        if (rewritesFormulas) {
+            FormulaPackageRewriter.Rewrite(workbook, package, isolation, options.EvaluateFormulas);
+        }
+
+        if (normalFont is CellFont font) {
+            ApplyNormalFont(package, font);
+        }
     }
 
     private void SaveWorkbook(XLWorkbook workbook, Stream stream) {
@@ -133,7 +202,7 @@ public class ExcelRenderer : ISpreadsheetRendererWithCapabilities, ISpreadsheetS
         });
     }
 
-    private XLWorkbook CreateWorkbook(SheetLayout[] contextArray) {
+    private XLWorkbook CreateWorkbook(SheetLayout[] contextArray, RejectedFormulas rejected) {
         XLWorkbook workbook = new();
         try {
             if (GetDefaultFont(contextArray) is CellFont defaultFont) {
@@ -149,7 +218,7 @@ public class ExcelRenderer : ISpreadsheetRendererWithCapabilities, ISpreadsheetS
                 ArgumentNullException.ThrowIfNull(context);
 
                 IXLWorksheet worksheet = workbook.Worksheets.Add(context.SheetName);
-                ConfigureWorksheet(worksheet, context);
+                ConfigureWorksheet(worksheet, context, rejected);
                 OnSheetCreated(worksheet, context);
             }
 
@@ -166,11 +235,25 @@ public class ExcelRenderer : ISpreadsheetRendererWithCapabilities, ISpreadsheetS
     /// </summary>
     /// <param name="worksheet">The ClosedXML worksheet.</param>
     /// <param name="context">The sheet context.</param>
+    /// <remarks>
+    /// <para>
+    /// A template formula that ClosedXML rejects when it is assigned, for example <c>CONCATENATE(1，2)</c> with a
+    /// full-width comma, is replaced by a temporary formula until the workbook is saved. Reading such a cell here
+    /// returns the temporary formula, and its value is <c>#N/A</c>. The original formula is written to the file unless
+    /// this method changes the formula or the value of the cell. A formula that is built from the temporary formula is
+    /// not restored.
+    /// </para>
+    /// <para>
+    /// An exception thrown while this method assigns a formula of its own is not handled by the renderer.
+    /// </para>
+    /// </remarks>
     protected virtual void OnSheetCreated(IXLWorksheet worksheet, SheetLayout context) { }
 
-    private static void ConfigureWorksheet(IXLWorksheet worksheet, SheetLayout context) {
+    private static void ConfigureWorksheet(
+        IXLWorksheet worksheet, SheetLayout context, RejectedFormulas rejected
+    ) {
         SetDefaultRowHeight(worksheet, context);
-        SetSheetCells(worksheet, context.Cells);
+        SetSheetCells(worksheet, context.Cells, rejected);
         SetColumnWidths(worksheet, context.ColumnWidths);
         SetRowHeights(worksheet, context.RowHeights);
         SetRowOutlines(worksheet, context);
@@ -202,6 +285,12 @@ public class ExcelRenderer : ISpreadsheetRendererWithCapabilities, ISpreadsheetS
     private static CellFont? GetDefaultFont(SheetLayout[] contexts) {
         // 活頁簿只有一個預設字型，沿用第一個 layout 的設定
         return contexts.FirstOrDefault()?.DefaultFont;
+    }
+
+    private static CellFont? GetNormalFontToRewrite(SheetLayout[] contexts) {
+        return GetDefaultFont(contexts) is CellFont defaultFont && ShouldRewriteNormalFont(defaultFont)
+            ? defaultFont
+            : null;
     }
 
     private static bool ShouldRewriteNormalFont(CellFont defaultFont) {
@@ -291,7 +380,9 @@ public class ExcelRenderer : ISpreadsheetRendererWithCapabilities, ISpreadsheetS
         }
     }
 
-    private static void SetSheetCells(IXLWorksheet worksheet, IReadOnlyList<Cell> cells) {
+    private static void SetSheetCells(
+        IXLWorksheet worksheet, IReadOnlyList<Cell> cells, RejectedFormulas rejected
+    ) {
         Dictionary<(IXLStyle Initial, CellStyle Requested), IXLStyle> appliedStyles = [];
 
         foreach (Cell cell in cells) {
@@ -302,7 +393,7 @@ public class ExcelRenderer : ISpreadsheetRendererWithCapabilities, ISpreadsheetS
 
             string? formula = cell.GetFormula();
             if (!string.IsNullOrWhiteSpace(formula)) {
-                xlCell.FormulaA1 = formula;
+                rejected.SetFormula(xlCell, formula);
             } else {
                 SetCellValue(xlCell, cell.GetValue());
             }

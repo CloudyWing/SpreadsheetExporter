@@ -148,6 +148,36 @@ template.Columns
 
 `ColumnWidths`、`Metadata`、`Records`，以及儲存格 `Value` 等可放入物件的值，含有空白的屬性名稱（例如 `{ "": 1 }`）時，會拋出 `FormatException`，訊息附 `SE-JSON-003` 與該物件的 JSON path。先前會拋出沒有診斷代碼的 `ArgumentException`，以 `catch (ArgumentException)` 處理這類輸入的既有程式碼須改為攔截 `FormatException`。
 
+## v3.6 → v3.7
+
+### 公式無法解析時的輸出
+
+開啟 `EvaluateFormulas` 時，先前活頁簿內只要有一個無法解析的公式，整份檔案的公式就都沒有計算結果。現在該儲存格保留原公式、沒有結果，引用它的公式也沒有結果，其餘公式寫入計算結果，少數例外見 [公式診斷](spreadsheet-document.md#公式診斷) 的限制。讀取計算結果的程式或檢視器會看到先前沒有的值。
+
+開啟 `EvaluateFormulas` 時，公式在存檔前逐一檢查能否解析，匯出時間隨公式數量增加。
+
+### 含循環參照的檔案
+
+開啟 `EvaluateFormulas` 且活頁簿含循環參照，或引擎沒有實作的運算時，先前 Excel 可能無法開啟輸出檔。現在文字、布林值與錯誤值的結果都帶有型別，Excel 可以開啟檔案。
+
+### 無法解析的公式不再使匯出拋出 `ParsingException`
+
+template 中無法解析的公式如果文字含有較新函式的名稱，例如 `'[Book.xlsx]Sheet1'!A1` 與 `CONCATENATE(1，2)`（判定方式見 [輸出前計算公式](spreadsheet-document.md#輸出前計算公式)），匯出照常完成，該儲存格保留公式、沒有結果，不論 `EvaluateFormulas` 是否開啟。以 `ParsingException` 擋下錯誤公式的程式，須開啟 `EvaluateFormulas` 並改用 [公式診斷](spreadsheet-document.md#公式診斷)。子類別在 `OnSheetCreated` 自行設定公式時拋出的例外不變。
+
+`ExcelRenderer` 子類別在 `OnSheetCreated` 讀取這類儲存格時，取得的是暫代公式，值為 `#N/A`。檔案寫入原公式，子類別改寫該儲存格時以改寫後的內容為準。以讀到的暫代公式組成的新公式不會還原。
+
+`ExcelRenderer` 子類別建立 Excel 表格，且表格內有無法解析的公式（例如 `SUM(1，2)`）時，匯出同樣照常完成，不論 `EvaluateFormulas` 是否開啟。
+
+### `Export(Stream)` 的記憶體緩衝
+
+活頁簿有無法解析或算不出結果的公式時，`ExcelRenderer` 可能先於記憶體中建立完整檔案再寫入 stream，記憶體用量接近匯出 `byte[]`。會這樣處理的情況見 [匯出至 Stream](spreadsheet-document.md#匯出至-stream)。
+
+### 公式診斷與自訂 renderer
+
+[公式診斷](spreadsheet-document.md#公式診斷) 預設關閉。自訂 renderer 要提供診斷時，實作 `ISpreadsheetFormulaDiagnosticsRenderer`，並在 `RendererCapabilities` 宣告 `SupportsFormulaDiagnostics`。啟用診斷而 renderer 沒有實作介面時，匯出拋出 `NotSupportedException`。實作了介面，也實作了 `ISpreadsheetRendererWithCapabilities`，但沒有宣告該旗標時，一般匯出照常取得診斷，啟用 `ExportOptions.ValidateCapabilities` 的匯出會收到 `SE-RENDERER-001`。
+
+`ExcelRenderer` 子類別若重新實作 `ISpreadsheetRenderer.Render` 處理輸出位元組，啟用診斷的匯出不會經過該實作，須一併重新實作 `RenderWithFormulaDiagnostics`。
+
 ## 相關文件
 
 - [入門指南](getting-started.md)

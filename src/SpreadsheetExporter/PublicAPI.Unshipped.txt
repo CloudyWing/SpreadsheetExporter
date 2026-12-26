@@ -157,3 +157,36 @@ CloudyWing.SpreadsheetExporter.SheetDefinition.PrintArea.get -> CloudyWing.Sprea
 CloudyWing.SpreadsheetExporter.SheetDefinition.PrintArea.set -> void
 CloudyWing.SpreadsheetExporter.SheetDefinition.SetPrintArea(CloudyWing.SpreadsheetExporter.CellRange range) -> CloudyWing.SpreadsheetExporter.SheetDefinition!
 CloudyWing.SpreadsheetExporter.SheetLayout.PrintArea.get -> CloudyWing.SpreadsheetExporter.CellRange?
+CloudyWing.SpreadsheetExporter.FormulaDiagnostic.SheetName.get -> string!
+CloudyWing.SpreadsheetExporter.FormulaDiagnostic.SheetName.init -> void
+CloudyWing.SpreadsheetExporter.FormulaDiagnostic.Column.get -> int
+CloudyWing.SpreadsheetExporter.FormulaDiagnostic.Column.init -> void
+CloudyWing.SpreadsheetExporter.FormulaDiagnostic.Row.get -> int
+CloudyWing.SpreadsheetExporter.FormulaDiagnostic.Row.init -> void
+CloudyWing.SpreadsheetExporter.FormulaDiagnostic.Status.get -> CloudyWing.SpreadsheetExporter.FormulaDiagnosticStatus
+CloudyWing.SpreadsheetExporter.FormulaDiagnostic.Status.init -> void
+CloudyWing.SpreadsheetExporter.FormulaDiagnostic.ErrorValue.get -> string?
+CloudyWing.SpreadsheetExporter.FormulaDiagnostic.ErrorValue.init -> void
+CloudyWing.SpreadsheetExporter.FormulaDiagnosticStatus.ErrorResult = 0 -> CloudyWing.SpreadsheetExporter.FormulaDiagnosticStatus
+CloudyWing.SpreadsheetExporter.FormulaDiagnostic
+CloudyWing.SpreadsheetExporter.FormulaDiagnosticStatus.UnparsableFormula = 1 -> CloudyWing.SpreadsheetExporter.FormulaDiagnosticStatus
+override CloudyWing.SpreadsheetExporter.FormulaDiagnostic.ToString() -> string!
+CloudyWing.SpreadsheetExporter.FormulaDiagnosticStatus.NotCalculated = 2 -> CloudyWing.SpreadsheetExporter.FormulaDiagnosticStatus
+static CloudyWing.SpreadsheetExporter.FormulaDiagnostic.operator !=(CloudyWing.SpreadsheetExporter.FormulaDiagnostic? left, CloudyWing.SpreadsheetExporter.FormulaDiagnostic? right) -> bool
+static CloudyWing.SpreadsheetExporter.FormulaDiagnostic.operator ==(CloudyWing.SpreadsheetExporter.FormulaDiagnostic? left, CloudyWing.SpreadsheetExporter.FormulaDiagnostic? right) -> bool
+CloudyWing.SpreadsheetExporter.FormulaDiagnosticStatus.EvaluationDisabled = 3 -> CloudyWing.SpreadsheetExporter.FormulaDiagnosticStatus
+override CloudyWing.SpreadsheetExporter.FormulaDiagnostic.GetHashCode() -> int
+override CloudyWing.SpreadsheetExporter.FormulaDiagnostic.Equals(object? obj) -> bool
+CloudyWing.SpreadsheetExporter.FormulaDiagnostic.Equals(CloudyWing.SpreadsheetExporter.FormulaDiagnostic? other) -> bool
+CloudyWing.SpreadsheetExporter.FormulaDiagnostic.<Clone>$() -> CloudyWing.SpreadsheetExporter.FormulaDiagnostic!
+CloudyWing.SpreadsheetExporter.FormulaDiagnostic.Deconstruct(out string! SheetName, out int Column, out int Row, out CloudyWing.SpreadsheetExporter.FormulaDiagnosticStatus Status, out string? ErrorValue) -> void
+CloudyWing.SpreadsheetExporter.FormulaDiagnosticStatus
+CloudyWing.SpreadsheetExporter.ISpreadsheetFormulaDiagnosticsRenderer
+CloudyWing.SpreadsheetExporter.FormulaDiagnostic.FormulaDiagnostic(string! SheetName, int Column, int Row, CloudyWing.SpreadsheetExporter.FormulaDiagnosticStatus Status, string? ErrorValue) -> void
+CloudyWing.SpreadsheetExporter.ISpreadsheetFormulaDiagnosticsRenderer.RenderWithFormulaDiagnostics(System.Collections.Generic.IEnumerable<CloudyWing.SpreadsheetExporter.SheetLayout!>! layouts, System.IO.Stream! stream) -> System.Collections.Generic.IReadOnlyList<CloudyWing.SpreadsheetExporter.FormulaDiagnostic!>!
+CloudyWing.SpreadsheetExporter.RendererCapabilities.SupportsFormulaDiagnostics.get -> bool
+CloudyWing.SpreadsheetExporter.RendererCapabilities.SupportsFormulaDiagnostics.init -> void
+CloudyWing.SpreadsheetExporter.SpreadsheetDocument.IsFormulaDiagnosticsEnabled.get -> bool
+CloudyWing.SpreadsheetExporter.SpreadsheetDocument.IsFormulaDiagnosticsEnabled.set -> void
+CloudyWing.SpreadsheetExporter.SpreadsheetDocument.FormulaDiagnostics.get -> System.Collections.Generic.IReadOnlyList<CloudyWing.SpreadsheetExporter.FormulaDiagnostic!>?
+CloudyWing.SpreadsheetExporter.SpreadsheetDocument.SetFormulaDiagnosticsEnabled(bool enabled = true) -> CloudyWing.SpreadsheetExporter.SpreadsheetDocument!

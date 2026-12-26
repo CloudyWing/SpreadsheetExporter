@@ -7,12 +7,15 @@ internal static class RendererCapabilityValidator {
     internal static IReadOnlyList<LayoutDiagnostic> GetDiagnostics(
         IReadOnlyList<SheetLayout> layouts,
         CellFont? defaultFont,
+        bool usesFormulaDiagnostics,
         RendererCapabilities capabilities
     ) {
         List<LayoutDiagnostic> diagnostics = [];
         HashSet<string> reportedCapabilities = [];
 
-        AppendDocumentDiagnostics(diagnostics, reportedCapabilities, layouts.Count, defaultFont, capabilities);
+        AppendDocumentDiagnostics(
+            diagnostics, reportedCapabilities, layouts.Count, defaultFont, usesFormulaDiagnostics, capabilities
+        );
 
         // 文件屬性與 renderer 相同，取第一個版面
         if (layouts.Count > 0 && layouts[0].DocumentProperties is { IsEmpty: false }) {
@@ -39,6 +42,7 @@ internal static class RendererCapabilityValidator {
         HashSet<string> reportedCapabilities,
         int sheetCount,
         CellFont? defaultFont,
+        bool usesFormulaDiagnostics,
         RendererCapabilities capabilities
     ) {
         if (sheetCount > 1) {
@@ -60,6 +64,18 @@ internal static class RendererCapabilityValidator {
                 capabilities.SupportsStyles,
                 nameof(RendererCapabilities.SupportsStyles),
                 "Renderer capability 'SupportsStyles' is disabled, but the document default font is set.",
+                null,
+                null
+            );
+        }
+
+        if (usesFormulaDiagnostics) {
+            AddUnsupportedDiagnostic(
+                diagnostics,
+                reportedCapabilities,
+                capabilities.SupportsFormulaDiagnostics,
+                nameof(RendererCapabilities.SupportsFormulaDiagnostics),
+                "Renderer capability 'SupportsFormulaDiagnostics' is disabled, but formula diagnostics are enabled.",
                 null,
                 null
             );

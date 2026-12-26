@@ -88,4 +88,12 @@ public sealed record RendererCapabilities {
     /// Gets a value indicating whether the renderer supports print areas.
     /// </summary>
     public bool SupportsPrintArea { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether the renderer supports formula diagnostics.
+    /// </summary>
+    /// <remarks>
+    /// A renderer that declares this capability also implements <see cref="ISpreadsheetFormulaDiagnosticsRenderer"/>.
+    /// </remarks>
+    public bool SupportsFormulaDiagnostics { get; init; }
 }
