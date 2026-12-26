@@ -1,5 +1,37 @@
 # Changelog
 
+## v3.6.0 (2026-12-26)
+
+### New Features
+
+- 新增單邊框線。`CellStyle` 新增 `TopBorderStyle`、`BottomBorderStyle`、`LeftBorderStyle`、`RightBorderStyle` 與 `BorderColor`。單邊屬性為 `null` 時沿用整體框線設定。
+- 新增列分組。`RecordSetTemplate<T>.RecordOutlineLevelSelector` 指定資料列的分組層級（0 至 7），`SheetDefinition.SetOutlineSummaryPosition` 指定摘要列位置。受保護的工作表無法展開或收合分組。
+- 新增具名錨點。`Cell.AnchorName` 與 `RecordSetTemplate<T>.RecordAnchorNameSelector` 宣告錨點，`AnchorHyperlink` 連結到錨點。找不到錨點或錨點所在位置無效回報 `SE-LAYOUT-009`，名稱重複回報 `SE-LAYOUT-010`，匯出時一律拋出 `SpreadsheetLayoutException`。點選連結不會展開已收合的列。
+- 新增儲存格圖片。`Cell.ImageGenerator` 回傳 `CellImage`，支援 PNG 與 JPEG，其他內容或缺少影像資料的檔案在建立時拋出 `ArgumentException`。大小與位移以像素指定。位移受錨點儲存格第一欄欄寬與第一列列高限制；同一張圖片每放置一次，檔案就多一份圖片內容，重複使用的 Logo 請先壓縮。
+- 新增頁首頁尾、頁面邊界與水平置中。`PageSettings.Header`、`Footer`、`TopMargin`、`BottomMargin`、`LeftMargin`、`RightMargin` 與 `IsHorizontallyCentered`。頁首與頁尾各以 255 字為上限，超過時回報 `SE-LAYOUT-011`，匯出時拋出 `SpreadsheetLayoutException`。
+- 新增列印範圍。`SheetDefinition.SetPrintArea(CellRange)` 或 `PrintArea` 指定工作表要列印的範圍，未指定時列印整張工作表。指定的範圍無效時回報 `SE-LAYOUT-001`，`ExcelRenderer` 不套用。
+- 新增文件屬性。`SpreadsheetDocument.Properties` 與 `ConfigureProperties` 設定標題、作者、公司與主旨。
+- JSON 支援單邊框線、`BorderColor`、邊界、水平置中、頁首頁尾與 `PrintArea`。JSON Schema 同步支援。圖片、列分組、錨點與文件屬性不支援 JSON。
+- `RendererCapabilities` 新增 `SupportsCellBorderSides`、`SupportsRowOutlines`、`SupportsImages`、`SupportsHeaderFooter`、`SupportsPageMargins`、`SupportsPrintArea` 與 `SupportsDocumentProperties`，`ExcelRenderer` 均已支援。
+
+### Behavior Changes
+
+3.5 升級至 3.6 時可能觀察到的行為變更，完整說明見 [Migration Notes](docs/articles/migration-notes.md#v35--v36)。
+
+- 超連結 generator 在呼叫 renderer 之前呼叫，`GetLayoutDiagnostics()` 對每個儲存格呼叫兩次。
+- 工作表只有一個模板時，匯出在呼叫 renderer 之前多列舉一次 `TemplateLayout.Cells`，工作表含超連結時另外列舉一次並先建成清單。延後產生儲存格的自訂模板須能重複列舉且每次內容相同。
+- renderer 未宣告 `SupportsCellBorderSides` 時，能力檢查對每個儲存格最多多呼叫一次 `CellStyleGenerator`。
+- 自訂 renderer 支援新功能時須宣告新的能力旗標，否則使用該功能的文件會收到 `SE-RENDERER-001`。
+
+### Bug Fixes
+
+- 修正 `FromJson` 讀取的字串值或屬性名稱以跳脫序列寫入不成對的代理字元（例如 `"\ud800"`）時，例外沒有診斷代碼與 JSON 路徑的問題。現在會拋出帶 `SE-JSON-003` 的 `FormatException`，先前為 `InvalidOperationException`。
+- 修正 `FromJson` 讀取的 `ColumnWidths`、`Metadata`、`Records`，以及儲存格 `Value` 等可放入物件的值，含有空白的屬性名稱時，例外沒有診斷代碼與 JSON 路徑的問題。現在會拋出帶 `SE-JSON-003` 的 `FormatException`，先前為 `ArgumentException`。
+
+### Performance
+
+- 縮短大量儲存格的匯出時間並降低記憶體用量，匯出內容不變。每格都有框線與格式的 100,000 列實測，由 v3.5.1 的約 27 至 31 秒降至約 3 至 4 秒。
+
 ## v3.5.1 (2026-12-23)
 
 ### Dependencies
