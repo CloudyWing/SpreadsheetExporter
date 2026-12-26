@@ -290,6 +290,8 @@ public class ExcelRenderer : ISpreadsheetRendererWithCapabilities, ISpreadsheetS
     }
 
     private static void SetSheetCells(IXLWorksheet worksheet, IReadOnlyList<Cell> cells) {
+        Dictionary<(IXLStyle Initial, CellStyle Requested), IXLStyle> appliedStyles = [];
+
         foreach (Cell cell in cells) {
             int firstRow = cell.Point.Y + 1;
             int firstColumn = cell.Point.X + 1;
@@ -315,11 +317,7 @@ public class ExcelRenderer : ISpreadsheetRendererWithCapabilities, ISpreadsheetS
 
             // 單一儲存格直接操作 cell，避免每格都建立並追蹤一個 IXLRange
             if (cell.Size.Width == 1 && cell.Size.Height == 1) {
-                CellStyle cellStyle = cell.GetCellStyle();
-                SetCellStyle(xlCell.Style, cellStyle);
-                if (HasCustomBorder(cellStyle)) {
-                    SetBorderSides(xlCell.Style, xlCell.Style, xlCell.Style, xlCell.Style, cellStyle);
-                }
+                SetSingleCellStyle(xlCell, cell.GetCellStyle(), appliedStyles);
 
                 if (cell.GetDataValidation() is DataValidation cellValidation) {
                     SetDataValidation(xlCell.CreateDataValidation(), cellValidation);
@@ -344,6 +342,8 @@ public class ExcelRenderer : ISpreadsheetRendererWithCapabilities, ISpreadsheetS
                     range.LastColumn().Style,
                     rangeStyle
                 );
+            } else {
+                SetOutsideBorder(range.Style, rangeStyle);
             }
 
             if (cell.GetDataValidation() is DataValidation rangeValidation) {
@@ -412,20 +412,32 @@ public class ExcelRenderer : ISpreadsheetRendererWithCapabilities, ISpreadsheetS
             || (content[3] == 0xE1 && identifier.StartsWith("Exif\0\0"u8));
     }
 
+    private static void SetSingleCellStyle(
+        IXLCell xlCell,
+        CellStyle style,
+        Dictionary<(IXLStyle Initial, CellStyle Requested), IXLStyle> appliedStyles
+    ) {
+        // ClosedXML 每設定一項樣式都要重新查找整組樣式，因此相同的結果只計算一次。
+        // ClosedXML 會依值自動設定日期格式等樣式，套用前的樣式不同時結果也不同，因此一併作為鍵
+        (IXLStyle Initial, CellStyle Requested) key = (xlCell.Style, style);
+        if (appliedStyles.TryGetValue(key, out IXLStyle? appliedStyle)) {
+            xlCell.Style = appliedStyle;
+            return;
+        }
+
+        // 每次讀取 xlCell.Style 都會取得新的物件，這裡的修改不會影響 key 內的樣式
+        IXLStyle xlStyle = xlCell.Style;
+        SetCellStyle(xlStyle, style);
+        // SetOutsideBorder 會為每個儲存格建立並追蹤 IXLRange，單一儲存格改為逐邊設定
+        SetBorderSides(xlStyle, xlStyle, xlStyle, xlStyle, style);
+        appliedStyles.Add(key, xlCell.Style);
+    }
+
     private static void SetCellStyle(IXLStyle xlStyle, CellStyle style) {
         xlStyle.Alignment.SetHorizontal(ToHorizontalAlignment(style.HorizontalAlignment));
         xlStyle.Alignment.SetVertical(ToVerticalAlignment(style.VerticalAlignment));
         xlStyle.Alignment.SetWrapText(style.WrapText);
         xlStyle.Protection.SetLocked(style.IsLocked);
-
-        // 有單邊設定或框線顏色時改由 SetBorderSides 逐邊處理
-        if (!HasCustomBorder(style)) {
-            if (style.BorderStyle != BorderLineStyle.None) {
-                xlStyle.Border.SetOutsideBorder(ToBorderStyle(style.BorderStyle));
-            } else if (style.HasBorder) {
-                xlStyle.Border.SetOutsideBorder(XLBorderStyleValues.Thin);
-            }
-        }
 
         if (HasColor(style.BackgroundColor)) {
             xlStyle.Fill.SetBackgroundColor(XLColor.FromColor(style.BackgroundColor));
@@ -444,6 +456,14 @@ public class ExcelRenderer : ISpreadsheetRendererWithCapabilities, ISpreadsheetS
             || style.LeftBorderStyle.HasValue
             || style.RightBorderStyle.HasValue
             || HasColor(style.BorderColor);
+    }
+
+    private static void SetOutsideBorder(IXLStyle xlStyle, CellStyle style) {
+        if (style.BorderStyle != BorderLineStyle.None) {
+            xlStyle.Border.SetOutsideBorder(ToBorderStyle(style.BorderStyle));
+        } else if (style.HasBorder) {
+            xlStyle.Border.SetOutsideBorder(XLBorderStyleValues.Thin);
+        }
     }
 
     private static void SetBorderSides(IXLStyle top, IXLStyle bottom, IXLStyle left, IXLStyle right, CellStyle style) {
