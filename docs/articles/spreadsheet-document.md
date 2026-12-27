@@ -163,7 +163,7 @@ try {
 | `SE-LAYOUT-011` | `HeaderFooterTooLong` | 頁首或頁尾超過 255 字，匯出時一律拋出例外 |
 | `SE-RENDERER-001` | `UnsupportedRendererCapability` | renderer 不支援文件使用的功能，由 `GetRendererCapabilityDiagnostics()` 回報 |
 
-`CreateSheet` 只會在建立時避開重複名稱；透過 `SheetName` 或 `SetSheetName` 改名時不會檢查，以便依任意順序調換名稱，請在匯出前以診斷 API 確認。
+`CreateSheet` 只會在建立時避開重複名稱；透過 `SheetName` 或 `SetSheetName` 改名時不會檢查，請在匯出前以診斷 API 確認。
 
 檢查超連結目標時會呼叫儲存格的超連結 generator。匯出時每個儲存格呼叫一次，`Export(ExportOptions)` 啟用 `ValidateLayout` 時另加一次，`GetLayoutDiagnostics()` 呼叫兩次。generator 須無副作用且每次回傳相同結果。未呼叫診斷 API 就直接 `Export()` 時，指向不存在工作表的連結仍會寫入檔案。
 

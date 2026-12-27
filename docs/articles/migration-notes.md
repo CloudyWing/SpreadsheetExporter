@@ -1,6 +1,6 @@
 # Migration Notes
 
-本文整理 `SpreadsheetExporter` 各版本之間的升級重點，方便後續持續追加新的遷移內容。
+本文整理 `SpreadsheetExporter` 各版本之間的升級重點。
 
 ## v2 → v3
 
