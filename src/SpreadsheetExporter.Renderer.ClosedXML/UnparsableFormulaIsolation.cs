@@ -7,13 +7,14 @@ using ClosedXML.Excel;
 namespace CloudyWing.SpreadsheetExporter.Renderer.ClosedXML;
 
 /// <summary>
-/// 在存檔期間隔離 ClosedXML 無法解析或無法算出正確結果的公式，讓其他公式能正常計算。
+/// 在存檔期間隔離 ClosedXML 無法解析、無法算出正確結果或結果無法存檔的公式，讓其他公式能正常計算。
 /// </summary>
 /// <remarks>
-/// 要隔離的公式分為兩類：無法解析的公式，以及要計算公式時把參照傳給 <c>N</c> 的公式。
-/// 有公式被隔離且要計算公式時，可能讀取相依關係以外儲存格的公式無法得知是否受影響，一併隔離。
-/// 使用順序固定為 <see cref="Isolate(XLWorkbook, bool, RejectedFormulas)"/>、存檔、
-/// <see cref="FormulaPackageRewriter.Rewrite"/>。
+/// 要隔離的公式分為三類：無法解析的公式、要計算公式時把參照傳給 <c>N</c> 的公式，
+/// 以及文字結果含 XML 不允許字元的公式。有公式被隔離且要計算公式時，
+/// 可能讀取相依關係以外儲存格的公式無法得知是否受影響，一併隔離。
+/// 使用順序固定為 <see cref="Isolate(XLWorkbook, bool, RejectedFormulas)"/>、計算並以
+/// <see cref="IsolateResults"/> 隔離無法存檔的結果、存檔、<see cref="FormulaPackageRewriter.Rewrite"/>。
 /// </remarks>
 internal sealed class UnparsableFormulaIsolation {
     private readonly Dictionary<CellPosition, FormulaDiagnosticStatus> statuses = [];
@@ -94,6 +95,49 @@ internal sealed class UnparsableFormulaIsolation {
         result.Add(isolated);
 
         return result;
+    }
+
+    /// <summary>
+    /// 隔離結果無法存檔的公式。
+    /// </summary>
+    /// <param name="workbook">即將存檔的活頁簿。</param>
+    /// <param name="current">目前的隔離結果；沒有隔離時為 <see langword="null"/>。</param>
+    /// <param name="cells">結果無法存檔的公式儲存格。</param>
+    /// <param name="rejected">設定時就被拒絕的公式。</param>
+    /// <returns>加入指定公式後的隔離結果。</returns>
+    public static UnparsableFormulaIsolation IsolateResults(
+        XLWorkbook workbook, UnparsableFormulaIsolation? current, IReadOnlyList<IXLCell> cells,
+        RejectedFormulas rejected
+    ) {
+        // 陣列公式的結果會寫入整個範圍，已改放其他公式的儲存格也不例外，因此已隔離的儲存格要找出寫入結果的陣列公式
+        IXLCell[] overwritten = [.. cells.Where(x => current?.Contains(x) == true)];
+        IEnumerable<IXLCell> sources = cells.Except(overwritten).Concat(
+            overwritten.SelectMany(
+                x => GetFormulaCells(x.Worksheet)
+                    .Where(y => y.HasArrayFormula && y.FormulaReference.Contains(x.Address))
+            )
+        );
+
+        // 陣列公式的多個儲存格指向同一個公式，改由第一格建立
+        List<IsolatedFormula> isolated = [
+            .. sources
+                .Select(x => x.HasArrayFormula ? GetFirstArrayCell(x) : x)
+                .DistinctBy(x => ToPosition(x.Worksheet, x.Address))
+                .Select(x => CreateIsolatedFormula(x, rejected, FormulaDiagnosticStatus.NotCalculated))
+                .OfType<IsolatedFormula>()
+        ];
+
+        if (current is null) {
+            current = new UnparsableFormulaIsolation();
+            isolated.AddRange(FindUntrackedFormulas(workbook, isolated, rejected));
+        }
+
+        current.Add(isolated);
+        foreach (IXLCell cell in overwritten) {
+            SetFormula(cell, cell.FormulaA1);
+        }
+
+        return current;
     }
 
     /// <summary>

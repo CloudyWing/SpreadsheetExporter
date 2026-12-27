@@ -240,7 +240,7 @@ Renderer 實作 `ISpreadsheetStreamRenderer` 時（例如 `ExcelRenderer`）會�
 
 - `DefaultFont` 指定的字型名稱或字級與 Calibri 11 不同。
 - `EvaluateFormulas` 開啟，且至少一個公式無法解析。
-- `EvaluateFormulas` 開啟，且有公式沒有寫入結果，例如循環參照或把參照傳給 `N`。
+- `EvaluateFormulas` 開啟，且有公式沒有寫入結果，例如循環參照、把參照傳給 `N`，或文字結果含控制字元。
 - template 有無法解析、且文字中含有較新函式名稱的公式（見 [輸出前計算公式](#輸出前計算公式)），不論 `EvaluateFormulas` 是否開啟。
 - `ExcelRenderer` 子類別建立 Excel 表格，且表格內有無法解析的公式，不論 `EvaluateFormulas` 是否開啟。
 
@@ -913,6 +913,7 @@ services.AddSingleton<ISpreadsheetRenderer>(_ => new ExcelRenderer(
 - 公式無法解析時（例如使用全形逗號的 `SUM(1，2)`），該儲存格保留公式、沒有結果，引用它的公式也沒有結果，其餘公式照常計算，少數例外見 [公式診斷](#公式診斷) 的限制。
 - 屬於循環參照，或使用引擎沒有實作的運算（例如 `@A1`）的儲存格沒有結果，檔案仍可由 Excel 開啟。這類儲存格被其他公式引用時的限制見 [公式診斷](#公式診斷)。
 - 把參照傳給 `N` 的公式（例如 `N(A2)`、`N(IF(TRUE,A2))`）沒有結果，引用它的公式也沒有結果，因為計算引擎會讀錯儲存格。`N("備註")`、`N(5)`、`N(A2>1)` 這類傳入值的寫法不受影響。傳入定義名稱時一律視為參照。
+- 公式的文字結果含控制字元等 XML 不允許的字元時，該儲存格沒有結果，引用它的公式也沒有結果。例如 `CHAR(7)`，或引用了含控制字元的資料。公式文字本身含這類字元時，匯出拋出 `ArgumentException`。`ExcelRenderer` 子類別設定陣列公式後，又把範圍的第一格改成其他內容時，活頁簿內任何公式的這類結果仍可能使匯出拋出例外。
 - template 中無法解析的公式，如果文字含有較新函式的名稱，匯出同樣照常完成，該儲存格保留公式、沒有結果，`EvaluateFormulas` 未開啟時也一樣。名稱只是其他字詞的一部分也算，例如 `'[Book.xlsx]Sheet1'!A1` 的 `Sheet1` 含 `SHEET`，`CONCATENATE(1，2)` 的 `CONCATENATE` 含 `CONCAT`。
 - `ExcelRenderer` 子類別建立 Excel 表格，且表格內有無法解析的公式時，匯出同樣照常完成，`EvaluateFormulas` 未開啟時也一樣。
 - 需要找出有問題的公式時，啟用 [公式診斷](#公式診斷)。
@@ -986,7 +987,7 @@ foreach (FormulaDiagnostic diagnostic in document.FormulaDiagnostics ?? []) {
 
 - 引用無法解析儲存格的公式一律沒有結果，即使結果不受該儲存格內容影響，例如 `ROW(A1)` 或 `IF(TRUE,1,A1)`。
 - 屬於循環參照，或使用引擎沒有實作的運算（例如 `@A1`）的儲存格被其他公式引用時，排在後面的公式也可能沒有結果，診斷列為 `NotCalculated`。
-- 活頁簿有無法解析的公式或把參照傳給 `N` 的公式，且開啟 `EvaluateFormulas` 時，兩個範圍大小不同的 `SUMIF`（例如 `SUMIF(A1:A3,">0",B1)`）沒有結果，即使與這些儲存格無關，診斷列為 `NotCalculated`。範圍使用定義名稱、條件引數含函式等無法判斷大小的寫法相同。
+- 活頁簿有無法解析的公式、把參照傳給 `N` 的公式，或文字結果含控制字元的公式，且開啟 `EvaluateFormulas` 時，兩個範圍大小不同的 `SUMIF`（例如 `SUMIF(A1:A3,">0",B1)`）沒有結果，即使與這些儲存格無關，診斷列為 `NotCalculated`。範圍使用定義名稱、條件引數含函式等無法判斷大小的寫法相同。
 - `ExcelRenderer` 子類別建立 Excel 表格，且活頁簿有上一項所列的任一種公式並開啟 `EvaluateFormulas` 時，文字含 `[` 的公式（例如結構化參照）都沒有結果，診斷列為 `NotCalculated`。
 - 定義名稱的內容屬於上述兩種公式，或把參照傳給 `N` 時，引用該名稱的公式同樣沒有結果，診斷列為 `NotCalculated`。
 

@@ -583,6 +583,8 @@ internal sealed class ExcelRendererFormulaEvaluationTests {
     [TestCase("SUM(1，2)", "D2:E3", "D1:E3", true)]
     [TestCase("N(A2:A3)", "D1:E1", "D1:E1", false)]
     [TestCase("N(A2:A3)", "D2:E3", "D1:E3", true)]
+    [TestCase("CHAR(7)", "D1:E1", "D1:E1", false)]
+    [TestCase("CHAR(7)", "D2:E3", "D1:E3", true)]
     public void Render_ArrayFormulaWithoutResultInMergedRangeOrTable_ShouldKeepArrayFormula(
         string formula, string arrayRange, string otherRange, bool isTable
     ) {
@@ -622,6 +624,7 @@ internal sealed class ExcelRendererFormulaEvaluationTests {
     [TestCase("N(A2)", false)]
     [TestCase("N(A2)", true)]
     [TestCase("N(Missing!A1)", true)]
+    [TestCase("IFERROR(Missing!A1,CHAR(7))", false)]
     public void Render_FormulasReferencingMissingSheet_ShouldExport(string formula, bool readsResult) {
         SheetCustomizingRenderer renderer = new(worksheet => {
             worksheet.Cell("A1").Value = "Col";
@@ -694,10 +697,32 @@ internal sealed class ExcelRendererFormulaEvaluationTests {
         }
     }
 
+    [Test]
+    public void Render_ArrayResultWithControlCharacterWrittenToOtherFormula_ShouldExport() {
+        SheetCustomizingRenderer renderer = new(worksheet => {
+            // 陣列公式的結果會寫入整個範圍，包含後來改放其他公式的 D1
+            worksheet.Range("D1:E1").FormulaArrayA1 = "CHAR(7)";
+            worksheet.Cell("D1").FormulaA1 = "SUM(1，2)";
+            worksheet.Cell("F1").FormulaA1 = "A2*2";
+        });
+
+        foreach (bool useStream in new[] { true, false }) {
+            byte[] bytes = RenderSheets(renderer, useStream, false, ("Main", [CreateValueCell(0, 1, 5)]));
+
+            using (Assert.EnterMultipleScope()) {
+                AssertNoResult(bytes, "Main", "D1");
+                Assert.That(ReadCachedValue(bytes, "F1"), Is.EqualTo("10"));
+                AssertNoPlaceholder(bytes);
+            }
+        }
+    }
+
     [TestCase("SUM(1，2)", false)]
     [TestCase("SUM(1，2)", true)]
     [TestCase("N(A2)", false)]
     [TestCase("N(A2)", true)]
+    [TestCase("CHAR(7)", false)]
+    [TestCase("CHAR(7)", true)]
     public void Render_FormulaReferencingEmptyCellInIsolatedArrayRange_ShouldNotWriteResult(
         string formula, bool isMerged
     ) {
@@ -763,6 +788,24 @@ internal sealed class ExcelRendererFormulaEvaluationTests {
             AssertNoResult(bytes, "Main", "C1", "F1");
             Assert.That(ReadCachedValue(bytes, "D1"), Is.EqualTo("7"));
             Assert.That(arrayCell.HasElements, Is.False);
+            AssertNoPlaceholder(bytes);
+        }
+    }
+
+    [Test]
+    public void Render_ControlCharacterResultInHiddenMergedCell_ShouldExport() {
+        SheetCustomizingRenderer renderer = new(worksheet => {
+            worksheet.Cell("E1").FormulaA1 = "CHAR(7)";
+            // 不清除被合併的儲存格，E1 仍保留公式
+            worksheet.Range("D1:E1").Merge(false);
+            worksheet.Cell("F1").FormulaA1 = "A2*2";
+        });
+
+        byte[] bytes = RenderSheets(renderer, true, false, ("Main", [CreateValueCell(0, 1, 5)]));
+
+        using (Assert.EnterMultipleScope()) {
+            AssertNoResult(bytes, "Main", "E1");
+            Assert.That(ReadCachedValue(bytes, "F1"), Is.EqualTo("10"));
             AssertNoPlaceholder(bytes);
         }
     }
@@ -1416,9 +1459,104 @@ internal sealed class ExcelRendererFormulaEvaluationTests {
         Assert.That(ReadCachedValue(render.Result, "A1"), Is.Not.Null);
     }
 
+    [TestCase("CHAR(7)")]
+    [TestCase("\"a\"&CHAR(1)")]
+    [TestCase("A1")]
+    [TestCase("A1&\"-x\"")]
+    [TestCase("B1")]
+    public void Render_TextResultThatXmlCannotStore_ShouldNotWriteResult(string formula) {
+        List<Cell> cells = [
+            CreateValueCell(0, 0, "a\u0002b"), CreateValueCell(1, 0, "x\uD800"), CreateFormulaCell(2, 0, formula),
+            CreateFormulaCell(3, 0, "C1&\"z\""), CreateFormulaCell(4, 0, "LEN(A1)"),
+            CreateFormulaCell(5, 0, "\"a\"&CHAR(9)"), CreateValueCell(6, 0, "\U0001F600"),
+            CreateFormulaCell(7, 0, "G1&\"\"")
+        ];
+
+        foreach (bool useStream in new[] { true, false }) {
+            byte[] bytes = RenderSheets(new ExcelRenderer(EvaluateOptions), useStream, false, ("Main", cells));
+
+            using (Assert.EnterMultipleScope()) {
+                Assert.That(ReadFormula(bytes, "C1"), Is.EqualTo(formula));
+                AssertNoResult(bytes, "Main", "C1", "D1");
+                Assert.That(ReadCachedValue(bytes, "E1"), Is.EqualTo("3"));
+                Assert.That(ReadCachedValue(bytes, "F1"), Is.EqualTo("a\t"));
+                Assert.That(ReadCachedValue(bytes, "H1"), Is.EqualTo("\U0001F600"));
+                AssertNoPlaceholder(bytes);
+            }
+        }
+    }
+
+    [TestCase("IFERROR(A1,CHAR(8))", "CHAR(7)")]
+    [TestCase("A1", "CHAR(7)&C1")]
+    [TestCase("SUM(1，2)", "CHAR(7)")]
+    [TestCase("1+1", "IFERROR(N(A1),CHAR(7))")]
+    public void Render_UnstorableResultCombinedWithOtherFailures_ShouldExport(string other, string formula) {
+        List<Cell> cells = [
+            CreateFormulaCell(0, 0, formula), CreateFormulaCell(1, 0, other),
+            CreateFormulaCell(0, 1, "B2"), CreateFormulaCell(1, 1, "A2"), CreateFormulaCell(2, 0, "2+3")
+        ];
+
+        foreach (bool useStream in new[] { true, false }) {
+            byte[] bytes = RenderSheets(new ExcelRenderer(EvaluateOptions), useStream, false, ("Main", cells));
+
+            using (Assert.EnterMultipleScope()) {
+                AssertNoResult(bytes, "Main", "A1", "A2", "B2");
+                Assert.That(ReadCachedValue(bytes, "C1"), Is.EqualTo("5"));
+                AssertNoPlaceholder(bytes);
+            }
+        }
+    }
+
+    [TestCase("IFERROR(LEN(C1),CHAR(8))", "B1", "CHAR(7)")]
+    [TestCase("IFERROR(LEN(C1),CHAR(8))", "B1+1", "CHAR(7)")]
+    [TestCase("IFERROR(LEN(E1),CHAR(8))", "1+1", "C1", "D1", "CHAR(7)")]
+    public void Render_UnstorableResultDependingOnLaterCell_ShouldExport(params string[] formulas) {
+        List<Cell> cells = [.. formulas.Select((x, i) => CreateFormulaCell(i, 0, x))];
+
+        foreach (bool useStream in new[] { true, false }) {
+            byte[] bytes = RenderSheets(new ExcelRenderer(EvaluateOptions), useStream, false, ("Main", cells));
+
+            using (Assert.EnterMultipleScope()) {
+                AssertNoResult(bytes, "Main", "A1", $"{(char)('A' + formulas.Length - 1)}1");
+                AssertNoPlaceholder(bytes);
+            }
+        }
+    }
+
+    [Test]
+    public void Render_UnstorableResultInArrayFormulaBesideShiftedSumIf_ShouldExport([Values] bool useStream) {
+        SheetCustomizingRenderer renderer = new(worksheet => {
+            worksheet.Range("A1:B1").FormulaArrayA1 = "CHAR(7)";
+            worksheet.Cell("C1").FormulaA1 = "IFERROR(B1,CHAR(8))";
+            worksheet.Cell("D1").FormulaA1 = ShiftedSumIf;
+            worksheet.Cell("E1").FormulaA1 = "1+1";
+        });
+
+        byte[] bytes = RenderSheets(renderer, useStream, false, ("Main", [CreateValueCell(0, 1, 5)]));
+
+        using (Assert.EnterMultipleScope()) {
+            AssertNoResult(bytes, "Main", "A1", "B1", "C1", "D1");
+            Assert.That(ReadCachedValue(bytes, "E1"), Is.EqualTo("2"));
+            Assert.That(ReadFormula(bytes, "D1"), Is.EqualTo(ShiftedSumIf));
+            AssertNoPlaceholder(bytes);
+        }
+    }
+
+    [Test]
+    public void Render_FormulaTextThatXmlCannotStore_ShouldThrowArgumentException() {
+        ExcelRenderer renderer = new(EvaluateOptions);
+
+        Assert.That(
+            () => RenderSheets(renderer, false, false, ("Main", [CreateFormulaCell(0, 0, "\"a\u0001\"")])),
+            Throws.ArgumentException
+        );
+    }
+
     [TestCase("N([@Col])")]
     [TestCase("N(A2)")]
     [TestCase("SUMIF($A$1:$A$3,Amounts[@Col],$C$1:$C$3)")]
+    [TestCase("CHAR(7)")]
+    [TestCase("IF((A2)=1,CHAR(7),\"ok\")")]
     public void Render_TableColumnOfFormulasWithoutResult_ShouldKeepColumnFormula(string formula) {
         SheetCustomizingRenderer renderer = new(worksheet => {
             worksheet.Cell("A1").Value = "Col";
@@ -1443,7 +1581,11 @@ internal sealed class ExcelRendererFormulaEvaluationTests {
                         .Select(x => x.Value).ToArray(),
                     Is.EqualTo(new[] { formula })
                 );
-                AssertNoResult(bytes, "Main", "B2", "B3");
+                AssertNoResult(bytes, "Main", "B2");
+                if (!formula.StartsWith("IF(", StringComparison.Ordinal)) {
+                    AssertNoResult(bytes, "Main", "B3");
+                }
+
                 AssertNoPlaceholder(bytes);
             }
         }

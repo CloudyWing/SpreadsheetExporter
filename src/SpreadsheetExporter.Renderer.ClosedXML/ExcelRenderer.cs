@@ -100,8 +100,9 @@ public class ExcelRenderer
     /// The complete workbook is first built in memory and then written to <paramref name="stream"/> in these cases:
     /// a default font is set whose name or size differs from Calibri 11; a formula has to be replaced during saving
     /// because it cannot be parsed; or <see cref="ExcelRendererOptions.EvaluateFormulas"/> is <see langword="true"/>
-    /// and some formulas are not calculated, for example because of a circular reference or a reference passed to
-    /// <c>N</c>. In these cases the peak memory usage is similar to <see cref="Render(IEnumerable{SheetLayout})"/>.
+    /// and some formulas are not calculated, for example because of a circular reference, a reference passed to
+    /// <c>N</c>, or a text result that XML cannot store. In these cases the peak memory usage is similar to
+    /// <see cref="Render(IEnumerable{SheetLayout})"/>.
     /// </para>
     /// <para>
     /// The stream does not need to be readable or seekable.
@@ -163,7 +164,11 @@ public class ExcelRenderer
         UnparsableFormulaIsolation? isolation = UnparsableFormulaIsolation.Isolate(
             workbook, options.EvaluateFormulas, rejected
         );
-        if (options.EvaluateFormulas && isolation is null && workbook.Worksheets
+        if (!options.EvaluateFormulas) {
+            return (isolation, isolation is not null);
+        }
+
+        if (isolation is null && workbook.Worksheets
             .SelectMany(UnparsableFormulaIsolation.GetFormulaCells)
             .Any(UnparsableFormulaIsolation.IsFirstCellReplaced)
         ) {
@@ -172,9 +177,22 @@ public class ExcelRenderer
         }
 
         // 存檔前先算一次，才能在寫出任何內容前得知是否需要改寫；全部算完時 SaveAs 不再重複計算
-        bool isIncomplete = options.EvaluateFormulas && !WorkbookCalculator.TryCalculateAll(workbook);
+        while (true) {
+            (bool isIncomplete, IReadOnlyList<IXLCell> unwritableCells) = WorkbookCalculator.Calculate(workbook);
+            if (unwritableCells.Count == 0) {
+                return (isolation, isolation is not null || isIncomplete);
+            }
 
-        return (isolation, isolation is not null || isIncomplete);
+            // 暫代公式的 #N/A 可能使引用端算出新的無法存檔結果，因此重新計算後再檢查
+            int isolatedCount = isolation?.Formulas.Count ?? 0;
+            isolation = UnparsableFormulaIsolation.IsolateResults(
+                workbook, isolation, unwritableCells, rejected
+            );
+            if (isolation.Formulas.Count == isolatedCount) {
+                // 沒有可隔離的公式時不再重算，由存檔拋出例外
+                return (isolation, true);
+            }
+        }
     }
 
     private void RewritePackage(

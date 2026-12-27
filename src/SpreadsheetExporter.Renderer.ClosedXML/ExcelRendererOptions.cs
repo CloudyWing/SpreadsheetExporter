@@ -43,7 +43,9 @@ public sealed record ExcelRendererOptions {
     /// </para>
     /// <para>
     /// The rules of the previous paragraph also apply to a formula that passes a reference to <c>N</c>, because the
-    /// engine reads the wrong cell for it.
+    /// engine reads the wrong cell for it, and to a formula whose text result contains characters that XML cannot
+    /// store, such as the result of <c>CHAR(7)</c>. A formula whose own text contains such characters still stops the
+    /// export.
     /// </para>
     /// <para>
     /// A circular reference, or an operation the engine does not implement, gets no cached value. The file stays valid,

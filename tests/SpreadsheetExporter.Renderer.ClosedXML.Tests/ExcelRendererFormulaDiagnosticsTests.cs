@@ -437,6 +437,33 @@ internal sealed class ExcelRendererFormulaDiagnosticsTests {
         }
     }
 
+    [Test]
+    public async Task Export_FormulasThatCannotBeCalculatedCorrectly_ShouldMatchFileAsync(
+        [Values] ExportMethod method, [Values] bool rewriteNormalFont
+    ) {
+        SpreadsheetDocument document = CreateDocument(
+            new ExcelRenderer(EvaluateOptions), rewriteNormalFont,
+            ("Main", [
+                CreateFormulaCell(0, 0, "N(A2)"), CreateFormulaCell(1, 0, "CHAR(7)"),
+                CreateFormulaCell(2, 0, "IFERROR(B1,CHAR(8))"), CreateFormulaCell(3, 0, "1+1")
+            ])
+        );
+
+        (byte[] bytes, IReadOnlyList<FormulaDiagnostic> diagnostics) = await ExportAsync(document, method);
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(
+                diagnostics,
+                Is.EqualTo(new[] {
+                    NoError(0, 0, FormulaDiagnosticStatus.NotCalculated),
+                    NoError(1, 0, FormulaDiagnosticStatus.NotCalculated),
+                    NoError(2, 0, FormulaDiagnosticStatus.NotCalculated)
+                })
+            );
+            AssertMatchesFile(bytes, diagnostics);
+        }
+    }
+
     private static FormulaDiagnostic Error(int column, int row, string errorValue) {
         return new FormulaDiagnostic("Main", column, row, FormulaDiagnosticStatus.ErrorResult, errorValue);
     }

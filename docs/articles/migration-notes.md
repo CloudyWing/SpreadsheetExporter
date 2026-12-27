@@ -164,6 +164,10 @@ template.Columns
 
 開啟 `EvaluateFormulas` 時，`N(A2)` 這類把參照傳給 `N` 的公式不再寫入結果，引用它的公式也沒有結果。先前計算引擎讀錯儲存格，可能寫入錯誤的數字。Excel 開啟檔案時會自行計算，顯示的數字正確。直接讀取計算結果的程式須改用不含 `N` 的寫法，例如儲存格內容是數字時，以 `A2` 取代 `N(A2)`。
 
+### 文字結果含控制字元的公式
+
+開啟 `EvaluateFormulas` 時，公式的文字結果如果含控制字元等 XML 不允許的字元（例如 `CHAR(7)`），先前匯出會拋出 `ArgumentException`。現在匯出照常完成，該儲存格與引用它的公式沒有結果。`ExcelRenderer` 子類別設定陣列公式後，又把範圍的第一格改成其他內容時，仍可能拋出例外。
+
 ### 無法解析的公式不再使匯出拋出 `ParsingException`
 
 template 中無法解析的公式如果文字含有較新函式的名稱，例如 `'[Book.xlsx]Sheet1'!A1` 與 `CONCATENATE(1，2)`（判定方式見 [輸出前計算公式](spreadsheet-document.md#輸出前計算公式)），匯出照常完成，該儲存格保留公式、沒有結果，不論 `EvaluateFormulas` 是否開啟。以 `ParsingException` 擋下錯誤公式的程式，須開啟 `EvaluateFormulas` 並改用 [公式診斷](spreadsheet-document.md#公式診斷)。子類別在 `OnSheetCreated` 自行設定公式時拋出的例外不變。
