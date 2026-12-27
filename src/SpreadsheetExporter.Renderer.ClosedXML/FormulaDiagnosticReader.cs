@@ -14,7 +14,7 @@ internal static class FormulaDiagnosticReader {
     /// </summary>
     /// <param name="workbook">已存檔的活頁簿。</param>
     /// <param name="evaluatesFormulas">若存檔時有計算公式則為 <see langword="true" />；否則為 <see langword="false" />。</param>
-    /// <param name="isolation">無法解析公式的隔離結果；沒有隔離時為 <see langword="null" />。</param>
+    /// <param name="isolation">公式的隔離結果；沒有隔離時為 <see langword="null" />。</param>
     /// <returns>依工作表順序、列、欄排序的唯讀診斷清單。</returns>
     public static IReadOnlyList<FormulaDiagnostic> Read(
         XLWorkbook workbook, bool evaluatesFormulas, UnparsableFormulaIsolation? isolation

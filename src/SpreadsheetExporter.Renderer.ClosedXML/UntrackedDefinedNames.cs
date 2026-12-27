@@ -7,7 +7,7 @@ using ClosedXML.Excel;
 namespace CloudyWing.SpreadsheetExporter.Renderer.ClosedXML;
 
 /// <summary>
-/// 內容可能讀取相依關係以外儲存格的定義名稱。
+/// 內容符合指定條件的定義名稱，以及直接或間接引用它們的定義名稱。
 /// </summary>
 /// <remarks>
 /// ClosedXML 會計算定義名稱的內容，但相依關係不含 <c>SUMIF</c> 超出公式文字的部分，也不含結構化參照。
@@ -27,14 +27,22 @@ internal sealed partial class UntrackedDefinedNames {
     /// </param>
     /// <returns>符合條件的定義名稱，含間接引用這類名稱的名稱。</returns>
     public static UntrackedDefinedNames Find(XLWorkbook workbook, bool hasTables) {
+        return Find(workbook, x => SumIfRangeInspector.MayReadOutside(x) || (hasTables && x.Contains('[')));
+    }
+
+    /// <summary>
+    /// 找出活頁簿中內容符合條件的定義名稱。
+    /// </summary>
+    /// <param name="workbook">要檢查的活頁簿。</param>
+    /// <param name="matches">判斷名稱內容是否符合的條件。</param>
+    /// <returns>符合條件的定義名稱，含間接引用這類名稱的名稱。</returns>
+    public static UntrackedDefinedNames Find(XLWorkbook workbook, Func<string, bool> matches) {
         UntrackedDefinedNames result = new();
         // 活頁簿與各工作表可以有同名的名稱，不分辨公式引用的是哪一個，一律視為同名
         List<IXLDefinedName> remaining = [
             .. workbook.DefinedNames, .. workbook.Worksheets.SelectMany(x => x.DefinedNames)
         ];
-        List<IXLDefinedName> found = remaining.FindAll(
-            x => SumIfRangeInspector.MayReadOutside(x.RefersTo) || (hasTables && x.RefersTo.Contains('['))
-        );
+        List<IXLDefinedName> found = remaining.FindAll(x => matches(x.RefersTo));
 
         // 每一輪都會移除找到的名稱，名稱互相引用時仍會結束
         while (found.Count > 0) {

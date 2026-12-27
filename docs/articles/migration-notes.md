@@ -160,6 +160,10 @@ template.Columns
 
 開啟 `EvaluateFormulas` 且活頁簿含循環參照，或引擎沒有實作的運算時，先前 Excel 可能無法開啟輸出檔。現在文字、布林值與錯誤值的結果都帶有型別，Excel 可以開啟檔案。
 
+### 把參照傳給 `N` 的公式沒有結果
+
+開啟 `EvaluateFormulas` 時，`N(A2)` 這類把參照傳給 `N` 的公式不再寫入結果，引用它的公式也沒有結果。先前計算引擎讀錯儲存格，可能寫入錯誤的數字。Excel 開啟檔案時會自行計算，顯示的數字正確。直接讀取計算結果的程式須改用不含 `N` 的寫法，例如儲存格內容是數字時，以 `A2` 取代 `N(A2)`。
+
 ### 無法解析的公式不再使匯出拋出 `ParsingException`
 
 template 中無法解析的公式如果文字含有較新函式的名稱，例如 `'[Book.xlsx]Sheet1'!A1` 與 `CONCATENATE(1，2)`（判定方式見 [輸出前計算公式](spreadsheet-document.md#輸出前計算公式)），匯出照常完成，該儲存格保留公式、沒有結果，不論 `EvaluateFormulas` 是否開啟。以 `ParsingException` 擋下錯誤公式的程式，須開啟 `EvaluateFormulas` 並改用 [公式診斷](spreadsheet-document.md#公式診斷)。子類別在 `OnSheetCreated` 自行設定公式時拋出的例外不變。
@@ -170,7 +174,7 @@ template 中無法解析的公式如果文字含有較新函式的名稱，例�
 
 ### `Export(Stream)` 的記憶體緩衝
 
-活頁簿有無法解析或算不出結果的公式時，`ExcelRenderer` 可能先於記憶體中建立完整檔案再寫入 stream，記憶體用量接近匯出 `byte[]`。會這樣處理的情況見 [匯出至 Stream](spreadsheet-document.md#匯出至-stream)。
+活頁簿有無法解析或沒有寫入結果的公式時，`ExcelRenderer` 可能先於記憶體中建立完整檔案再寫入 stream，記憶體用量接近匯出 `byte[]`。會這樣處理的情況見 [匯出至 Stream](spreadsheet-document.md#匯出至-stream)。
 
 ### 公式診斷與自訂 renderer
 

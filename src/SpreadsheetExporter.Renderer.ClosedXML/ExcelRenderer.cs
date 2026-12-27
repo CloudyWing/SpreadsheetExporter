@@ -100,8 +100,8 @@ public class ExcelRenderer
     /// The complete workbook is first built in memory and then written to <paramref name="stream"/> in these cases:
     /// a default font is set whose name or size differs from Calibri 11; a formula has to be replaced during saving
     /// because it cannot be parsed; or <see cref="ExcelRendererOptions.EvaluateFormulas"/> is <see langword="true"/>
-    /// and some formulas cannot be calculated, for example because of a circular reference. In these cases the peak
-    /// memory usage is similar to <see cref="Render(IEnumerable{SheetLayout})"/>.
+    /// and some formulas are not calculated, for example because of a circular reference or a reference passed to
+    /// <c>N</c>. In these cases the peak memory usage is similar to <see cref="Render(IEnumerable{SheetLayout})"/>.
     /// </para>
     /// <para>
     /// The stream does not need to be readable or seekable.

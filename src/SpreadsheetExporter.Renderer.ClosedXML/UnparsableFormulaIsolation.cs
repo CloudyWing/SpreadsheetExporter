@@ -7,29 +7,31 @@ using ClosedXML.Excel;
 namespace CloudyWing.SpreadsheetExporter.Renderer.ClosedXML;
 
 /// <summary>
-/// 在存檔期間隔離 ClosedXML 無法解析的公式，讓其他公式能正常計算。
+/// 在存檔期間隔離 ClosedXML 無法解析或無法算出正確結果的公式，讓其他公式能正常計算。
 /// </summary>
 /// <remarks>
-/// 有無法解析的公式且要計算公式時，可能讀取相依關係以外儲存格的公式無法得知是否受影響，一併隔離。
+/// 要隔離的公式分為兩類：無法解析的公式，以及要計算公式時把參照傳給 <c>N</c> 的公式。
+/// 有公式被隔離且要計算公式時，可能讀取相依關係以外儲存格的公式無法得知是否受影響，一併隔離。
 /// 使用順序固定為 <see cref="Isolate(XLWorkbook, bool, RejectedFormulas)"/>、存檔、
 /// <see cref="FormulaPackageRewriter.Rewrite"/>。
 /// </remarks>
 internal sealed class UnparsableFormulaIsolation {
-    private readonly Dictionary<CellPosition, FormulaDiagnosticStatus> statuses;
-
-    private UnparsableFormulaIsolation(IReadOnlyList<IsolatedFormula> formulas) {
-        Formulas = formulas;
-        statuses = formulas
-            .SelectMany(x => x.Addresses, (x, address) => (Position: ToPosition(x.Cell.Worksheet, address), x.Status))
-            // 沒有公式的儲存格可能同時位於兩個陣列公式的範圍
-            .DistinctBy(x => x.Position)
-            .ToDictionary(x => x.Position, x => x.Status);
-    }
+    private readonly Dictionary<CellPosition, FormulaDiagnosticStatus> statuses = [];
+    private readonly List<IsolatedFormula> formulas = [];
+    private readonly Dictionary<ColumnPosition, string?> columnFormulas = [];
 
     /// <summary>
     /// 取得被隔離的公式。
     /// </summary>
-    public IReadOnlyList<IsolatedFormula> Formulas { get; }
+    public IReadOnlyList<IsolatedFormula> Formulas => formulas;
+
+    /// <summary>
+    /// 取得隔離前公式一致的表格欄，以及該欄第一格的原公式。表格以範圍識別，因為 ClosedXML 存檔時可能變更表格名稱。
+    /// </summary>
+    public IEnumerable<(string SheetName, string TableRange, int FieldIndex, string Formula)> ColumnFormulas
+        => columnFormulas
+            .Where(x => x.Value is not null)
+            .Select(x => (x.Key.SheetName, x.Key.TableRange, x.Key.FieldIndex, x.Value!));
 
     /// <summary>
     /// 列舉工作表中含公式的儲存格。
@@ -78,7 +80,7 @@ internal sealed class UnparsableFormulaIsolation {
             return null;
         }
 
-        List<IsolatedFormula> isolated = FindUnparsableFormulas(workbook, evaluatesFormulas, rejected);
+        List<IsolatedFormula> isolated = FindFormulasToIsolate(workbook, evaluatesFormulas, rejected);
         if (isolated.Count == 0) {
             return null;
         }
@@ -88,11 +90,10 @@ internal sealed class UnparsableFormulaIsolation {
         }
 
         // ClosedXML 只要遇到一個無法解析的公式，整份活頁簿的公式都不會有結果，因此存檔期間改用可解析的公式暫代
-        foreach (IsolatedFormula formula in isolated) {
-            formula.SetPlaceholder();
-        }
+        UnparsableFormulaIsolation result = new();
+        result.Add(isolated);
 
-        return new UnparsableFormulaIsolation(isolated);
+        return result;
     }
 
     /// <summary>
@@ -127,12 +128,15 @@ internal sealed class UnparsableFormulaIsolation {
         InvalidateStructuredReferences(workbook);
     }
 
-    private static List<IsolatedFormula> FindUnparsableFormulas(
+    private static List<IsolatedFormula> FindFormulasToIsolate(
         XLWorkbook workbook, bool evaluatesFormulas, RejectedFormulas rejected
     ) {
         List<IsolatedFormula> isolated = [];
-        Dictionary<string, bool> checkedFormulas = new(StringComparer.Ordinal);
+        Dictionary<string, FormulaDiagnosticStatus?> checkedFormulas = new(StringComparer.Ordinal);
         using FormulaParser parser = new();
+        UntrackedDefinedNames? referenceNames = evaluatesFormulas
+            ? UntrackedDefinedNames.Find(workbook, NFunctionInspector.PassesReference)
+            : null;
 
         foreach (IXLWorksheet worksheet in workbook.Worksheets) {
             foreach (IXLCell cell in GetFormulaCells(worksheet)) {
@@ -142,18 +146,23 @@ internal sealed class UnparsableFormulaIsolation {
                     continue;
                 }
 
-                bool canParse;
+                FormulaDiagnosticStatus? status;
                 if (!evaluatesFormulas) {
                     // 不計算公式時，存檔只需要解析表格內的公式，用來判斷整欄的公式是否一致
-                    canParse = !IsInTable(cell) || CanConvertToR1C1(cell);
-                } else if (!checkedFormulas.TryGetValue(formula, out canParse)) {
-                    canParse = parser.CanParse(formula);
-                    checkedFormulas.Add(formula, canParse);
+                    status = !IsInTable(cell) || CanConvertToR1C1(cell)
+                        ? null
+                        : FormulaDiagnosticStatus.UnparsableFormula;
+                } else if (!checkedFormulas.TryGetValue(formula, out status)) {
+                    status = !parser.CanParse(formula)
+                        ? FormulaDiagnosticStatus.UnparsableFormula
+                        : NFunctionInspector.PassesReference(formula) || referenceNames?.IsReferencedBy(formula) == true
+                            ? FormulaDiagnosticStatus.NotCalculated
+                            : null;
+                    checkedFormulas.Add(formula, status);
                 }
 
-                if (!canParse
-                    && CreateIsolatedFormula(cell, rejected, FormulaDiagnosticStatus.UnparsableFormula)
-                        is IsolatedFormula found
+                if (status is FormulaDiagnosticStatus isolatedStatus
+                    && CreateIsolatedFormula(cell, rejected, isolatedStatus) is IsolatedFormula found
                 ) {
                     isolated.Add(found);
                 }
@@ -161,6 +170,54 @@ internal sealed class UnparsableFormulaIsolation {
         }
 
         return isolated;
+    }
+
+    private void Add(IReadOnlyList<IsolatedFormula> added) {
+        // 欄公式須在任何一格換成暫代公式之前記錄；無法解析的公式不寫回欄公式
+        foreach (IsolatedFormula formula in added.Where(x => x.Status == FormulaDiagnosticStatus.NotCalculated)) {
+            foreach (IXLAddress address in formula.Addresses) {
+                RecordColumnFormula(formula.Cell.Worksheet.Cell(address));
+            }
+        }
+
+        foreach (IsolatedFormula formula in added) {
+            formulas.Add(formula);
+            foreach (IXLAddress address in formula.Addresses) {
+                // 沒有公式的儲存格可能同時位於兩個陣列公式的範圍
+                statuses[ToPosition(formula.Cell.Worksheet, address)] = formula.Status;
+            }
+
+            formula.SetPlaceholder();
+        }
+    }
+
+    private void RecordColumnFormula(IXLCell cell) {
+        if (!cell.HasFormula) {
+            return;
+        }
+
+        IXLTable? table = cell.Worksheet.Tables.FirstOrDefault(x => x.Contains(cell));
+        if (table is null) {
+            return;
+        }
+
+        int fieldIndex = cell.Address.ColumnNumber - table.RangeAddress.FirstAddress.ColumnNumber;
+        // 與 ClosedXML 寫出表格範圍的方式相同，以絕對位址建立的表格也能比對
+        string tableRange = $"{table.RangeAddress.FirstAddress}:{table.RangeAddress.LastAddress}";
+        ColumnPosition position = new(cell.Worksheet.Name, tableRange, fieldIndex);
+        if (columnFormulas.ContainsKey(position)) {
+            return;
+        }
+
+        IXLCell[] dataCells = [.. table.Field(fieldIndex).DataCells];
+        // 只有總計列被隔離時，欄公式由 ClosedXML 依資料列寫出，不需另外記錄
+        if (!dataCells.Any(x => x.Address.RowNumber == cell.Address.RowNumber)) {
+            return;
+        }
+
+        bool isConsistent = dataCells.All(CanConvertToR1C1)
+            && dataCells.Select(x => x.FormulaR1C1).Distinct(StringComparer.Ordinal).Count() == 1;
+        columnFormulas.Add(position, isConsistent ? dataCells[0].FormulaA1 : null);
     }
 
     private static bool HasTables(XLWorkbook workbook) {
@@ -216,7 +273,7 @@ internal sealed class UnparsableFormulaIsolation {
         }
 
         if (hasTables && formula.Contains('[')) {
-            // 含結構化參照的一般公式在存檔後才移除結果。每個暫代公式都不同，隔離會使表格欄的公式不一致而遺失欄公式
+            // 含結構化參照的一般公式在存檔後才移除結果，不需要隔離
             return cell.HasArrayFormula;
         }
 
@@ -294,6 +351,8 @@ internal sealed class UnparsableFormulaIsolation {
     }
 
     private readonly record struct CellPosition(string SheetName, int Row, int Column);
+
+    private readonly record struct ColumnPosition(string SheetName, string TableRange, int FieldIndex);
 
     /// <summary>
     /// 一個被隔離的公式。

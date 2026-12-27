@@ -39,7 +39,11 @@ public sealed record ExcelRendererOptions {
     /// size, or whose arguments are not plain ranges and simple criteria, gets no cached value either, and in a
     /// workbook with Excel tables neither does a formula that contains <c>[</c>. The same applies to a formula that
     /// references a defined name whose content is such a formula, directly or through other defined names. All
-    /// remaining formulas are calculated as usual.
+    /// remaining formulas are calculated as usual, except those described in the next paragraph.
+    /// </para>
+    /// <para>
+    /// The rules of the previous paragraph also apply to a formula that passes a reference to <c>N</c>, because the
+    /// engine reads the wrong cell for it.
     /// </para>
     /// <para>
     /// A circular reference, or an operation the engine does not implement, gets no cached value. The file stays valid,

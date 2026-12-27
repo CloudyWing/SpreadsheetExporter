@@ -581,6 +581,8 @@ internal sealed class ExcelRendererFormulaEvaluationTests {
     [TestCase("SUM(1，2)", "D1:D1", "D1:E1", false)]
     [TestCase("SUM(1，2)", "D2:D2", "D1:D2", true)]
     [TestCase("SUM(1，2)", "D2:E3", "D1:E3", true)]
+    [TestCase("N(A2:A3)", "D1:E1", "D1:E1", false)]
+    [TestCase("N(A2:A3)", "D2:E3", "D1:E3", true)]
     public void Render_ArrayFormulaWithoutResultInMergedRangeOrTable_ShouldKeepArrayFormula(
         string formula, string arrayRange, string otherRange, bool isTable
     ) {
@@ -617,6 +619,9 @@ internal sealed class ExcelRendererFormulaEvaluationTests {
     }
 
     [TestCase("SUM(1，2)", false)]
+    [TestCase("N(A2)", false)]
+    [TestCase("N(A2)", true)]
+    [TestCase("N(Missing!A1)", true)]
     public void Render_FormulasReferencingMissingSheet_ShouldExport(string formula, bool readsResult) {
         SheetCustomizingRenderer renderer = new(worksheet => {
             worksheet.Cell("A1").Value = "Col";
@@ -691,6 +696,8 @@ internal sealed class ExcelRendererFormulaEvaluationTests {
 
     [TestCase("SUM(1，2)", false)]
     [TestCase("SUM(1，2)", true)]
+    [TestCase("N(A2)", false)]
+    [TestCase("N(A2)", true)]
     public void Render_FormulaReferencingEmptyCellInIsolatedArrayRange_ShouldNotWriteResult(
         string formula, bool isMerged
     ) {
@@ -1090,6 +1097,32 @@ internal sealed class ExcelRendererFormulaEvaluationTests {
         Assert.That(columnFormula.Value, Is.EqualTo(formula));
     }
 
+    [TestCase("Data", "A1:B3")]
+    [TestCase("Sales-2026", "A1:B3")]
+    [TestCase("Data", "$A$1:$B$3")]
+    public void Render_TablesRenamedWhileSaving_ShouldKeepColumnFormulas(string tableName, string range) {
+        SheetCustomizingRenderer renderer = new(worksheet => {
+            worksheet.Cell("A1").Value = "Col";
+            worksheet.Cell("B1").Value = "Result";
+            worksheet.Range(range).CreateTable(tableName);
+            worksheet.Cell("B2").FormulaA1 = "N(A2)";
+            worksheet.Cell("B3").FormulaA1 = "N(A3)";
+        });
+
+        byte[] bytes = RenderSheets(
+            renderer, false, false,
+            ("First", [CreateValueCell(0, 1, 1), CreateValueCell(0, 2, 2)]),
+            ("Second", [CreateValueCell(0, 1, 3), CreateValueCell(0, 2, 4)])
+        );
+
+        Assert.That(
+            ReadTables(bytes)
+                .SelectMany(x => x.Descendants(SpreadsheetNamespace + "calculatedColumnFormula"))
+                .Select(x => x.Value),
+            Is.EqualTo(new[] { "N(A2)", "N(A2)" })
+        );
+    }
+
     [TestCase("SUM(1，2)", true)]
     [TestCase("SUM(1，2)", false)]
     [TestCase("SUMIF($D$1:$D$3,\">0\",$E$1)", true)]
@@ -1260,6 +1293,162 @@ internal sealed class ExcelRendererFormulaEvaluationTests {
         }
     }
 
+    [TestCase("N(A2)")]
+    [TestCase("N($A$2)")]
+    [TestCase("N(Main!A2)")]
+    [TestCase("N('My Sheet'!A2)")]
+    [TestCase("N(A2:A3)")]
+    [TestCase("N(+A2)")]
+    [TestCase("N((A2))")]
+    [TestCase("N(+(+A2))")]
+    [TestCase("N((A2,A3))")]
+    [TestCase("N(A2:A3 A2:B2)")]
+    [TestCase("N(IF(TRUE,A2))")]
+    [TestCase("N(IF(A2>0,1,A3))")]
+    [TestCase("N(INDEX(A1:B3,2,1))")]
+    [TestCase("N(A2:INDEX(A1:B3,3,1))")]
+    [TestCase("_xlfn.N(A2)")]
+    [TestCase("n(A2)")]
+    [TestCase("IFERROR(N(A2),-1)")]
+    [TestCase("SUM(1,N(A2))")]
+    [TestCase("N(SUM(N(A2)))")]
+    [TestCase("\"N(\"&N( A2 )")]
+    public void Render_ReferencePassedToN_ShouldNotWriteResultOfItOrItsDependents(string formula) {
+        List<Cell> cells = [
+            CreateValueCell(0, 1, 5), CreateValueCell(0, 2, 6), CreateFormulaCell(3, 0, formula),
+            CreateFormulaCell(4, 0, "D1+1"), CreateFormulaCell(5, 0, "IFERROR(E1,9)"), CreateFormulaCell(6, 0, "A2*2")
+        ];
+
+        foreach (bool useStream in new[] { true, false }) {
+            byte[] bytes = RenderSheets(
+                new ExcelRenderer(EvaluateOptions), useStream, false, ("Main", cells), ("My Sheet", [.. cells.Take(2)])
+            );
+
+            using (Assert.EnterMultipleScope()) {
+                Assert.That(ReadFormula(bytes, "D1"), Is.EqualTo(formula));
+                AssertNoResult(bytes, "Main", "D1", "E1", "F1");
+                Assert.That(ReadCachedValue(bytes, "G1"), Is.EqualTo("10"));
+                AssertNoPlaceholder(bytes);
+            }
+        }
+    }
+
+    [TestCase("N(\"note\")", "0")]
+    [TestCase("N(\"a(b,A2\")", "0")]
+    [TestCase("N(5)", "5")]
+    [TestCase("N(1E+1)", "10")]
+    [TestCase("N(TRUE)", "1")]
+    [TestCase("N(A2>1)", "1")]
+    [TestCase("N(-A2)", "-5")]
+    [TestCase("N(A2%)", "0.05")]
+    [TestCase("N(A2*2)", "10")]
+    [TestCase("N(SUM(A1:A2))", "6")]
+    [TestCase("N(IF(A2>1,3,4))", "3")]
+    [TestCase("N(INDEX({1,2},2))", "2")]
+    [TestCase("SUMPRODUCT(N(A1:A2>1))", "1")]
+    [TestCase("MIN(A1,A2)", "1")]
+    [TestCase("LEN(\"N(A2)\")", "5")]
+    public void Render_ValuePassedToNOrNotCallingN_ShouldKeepResult(string formula, string expected) {
+        byte[] bytes = RenderSheets(
+            new ExcelRenderer(EvaluateOptions), false, false,
+            ("Main", [CreateValueCell(0, 0, 1), CreateValueCell(0, 1, 5), CreateFormulaCell(3, 0, formula)])
+        );
+
+        Assert.That(ReadCachedValue(bytes, "D1"), Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void Render_FormulaPassingItsOwnRowToN_ShouldNotAffectUnrelatedFormulas() {
+        byte[] bytes = RenderSheets(
+            new ExcelRenderer(EvaluateOptions), false, false,
+            ("Main", [
+                CreateValueCell(0, 1, 5), CreateFormulaCell(1, 1, "N(A2)"), CreateFormulaCell(2, 1, "1+1"),
+                CreateFormulaCell(0, 2, "A2*2"), CreateFormulaCell(1, 2, "B2+1"), CreateFormulaCell(2, 2, "SUM(A1:A2)")
+            ])
+        );
+
+        using (Assert.EnterMultipleScope()) {
+            AssertNoResult(bytes, "Main", "B2", "B3");
+            Assert.That(ReadCachedValue(bytes, "C2"), Is.EqualTo("2"));
+            Assert.That(ReadCachedValue(bytes, "A3"), Is.EqualTo("10"));
+            Assert.That(ReadCachedValue(bytes, "C3"), Is.EqualTo("5"));
+        }
+    }
+
+    [Test]
+    public void Render_ReferencePassedToNInArrayFormulaOrDefinedName_ShouldNotWriteResult([Values] bool useStream) {
+        SheetCustomizingRenderer renderer = new(worksheet => {
+            IXLDefinedNames names = worksheet.Workbook.DefinedNames;
+            names.Add("Outer", "Inner+1");
+            names.Add("Inner", "N(Main!$A$2)");
+            names.Add("Plain", "N(5)");
+            worksheet.Cell("B1").FormulaA1 = "Inner";
+            worksheet.Cell("C1").FormulaA1 = "Outer";
+            worksheet.Range("D1:E1").FormulaArrayA1 = "N(A2:A3)";
+            worksheet.Cell("F1").FormulaA1 = "D1+1";
+            worksheet.Cell("G1").FormulaA1 = "Plain";
+        });
+
+        byte[] bytes = RenderSheets(renderer, useStream, false, ("Main", [CreateValueCell(0, 1, 5)]));
+
+        using (Assert.EnterMultipleScope()) {
+            AssertNoResult(bytes, "Main", "B1", "C1", "D1", "E1", "F1");
+            Assert.That(ReadCachedValue(bytes, "G1"), Is.EqualTo("5"));
+            Assert.That(ReadFormula(bytes, "D1"), Is.EqualTo("N(A2:A3)"));
+            AssertNoPlaceholder(bytes);
+        }
+    }
+
+    [TestCase('"')]
+    [TestCase('\'')]
+    [TestCase('(')]
+    [TestCase('[')]
+    public void Render_LongFormulaWithN_ShouldCompleteInTime(char repeated) {
+        string formula = repeated == '('
+            ? $"N({new string('(', 60)}1{new string(')', 60)})"
+            : $"N(\"{new string(repeated == '"' ? ' ' : repeated, 100)}{new string('"', 200)}\")";
+
+        Task<byte[]> render = Task.Run(() => RenderSheets(
+            new ExcelRenderer(EvaluateOptions), false, false, ("Main", [CreateFormulaCell(0, 0, formula)])
+        ));
+
+        Assert.That(render.Wait(TimeSpan.FromSeconds(5)), Is.True);
+        Assert.That(ReadCachedValue(render.Result, "A1"), Is.Not.Null);
+    }
+
+    [TestCase("N([@Col])")]
+    [TestCase("N(A2)")]
+    [TestCase("SUMIF($A$1:$A$3,Amounts[@Col],$C$1:$C$3)")]
+    public void Render_TableColumnOfFormulasWithoutResult_ShouldKeepColumnFormula(string formula) {
+        SheetCustomizingRenderer renderer = new(worksheet => {
+            worksheet.Cell("A1").Value = "Col";
+            worksheet.Cell("B1").Value = "Result";
+            worksheet.Range("A1:B3").CreateTable("Amounts");
+            worksheet.Cell("B2").FormulaA1 = formula;
+            // 相對參照逐列位移，整欄的 R1C1 公式才會相同
+            worksheet.Cell("B3").FormulaA1 = formula.Replace("(A2)", "(A3)", StringComparison.Ordinal);
+        });
+
+        foreach (bool useStream in new[] { true, false }) {
+            byte[] bytes = RenderSheets(
+                renderer, useStream, false,
+                ("Main", [
+                    CreateValueCell(0, 1, 1), CreateValueCell(0, 2, 2), CreateFormulaCell(4, 0, "SUM(1，2)")
+                ])
+            );
+
+            using (Assert.EnterMultipleScope()) {
+                Assert.That(
+                    ReadTable(bytes).Descendants(SpreadsheetNamespace + "calculatedColumnFormula")
+                        .Select(x => x.Value).ToArray(),
+                    Is.EqualTo(new[] { formula })
+                );
+                AssertNoResult(bytes, "Main", "B2", "B3");
+                AssertNoPlaceholder(bytes);
+            }
+        }
+    }
+
     private static byte[] Render(ExcelRendererOptions options, bool useStream, bool rewriteNormalFont) {
         return Render(new ExcelRenderer(options), useStream, rewriteNormalFont);
     }
@@ -1413,11 +1602,20 @@ internal sealed class ExcelRendererFormulaEvaluationTests {
     }
 
     private static XElement ReadTable(byte[] bytes) {
+        return ReadTables(bytes).Single();
+    }
+
+    private static IReadOnlyList<XElement> ReadTables(byte[] bytes) {
         using ZipArchive archive = new(new MemoryStream(bytes));
-        using Stream stream = archive.Entries
-            .Single(x => x.FullName.Contains("tables/", StringComparison.Ordinal))
-            .Open();
-        return XDocument.Load(stream).Root!;
+        List<XElement> tables = [];
+        foreach (ZipArchiveEntry entry in archive.Entries
+            .Where(x => x.FullName.Contains("tables/", StringComparison.Ordinal))
+        ) {
+            using Stream stream = entry.Open();
+            tables.Add(XDocument.Load(stream).Root!);
+        }
+
+        return tables;
     }
 
     private static string? ReadHyperlinkDisplay(byte[] bytes) {

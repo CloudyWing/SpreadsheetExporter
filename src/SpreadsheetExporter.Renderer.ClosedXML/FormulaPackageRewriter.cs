@@ -18,7 +18,7 @@ internal static class FormulaPackageRewriter {
     /// </summary>
     /// <param name="workbook">已存檔的活頁簿。</param>
     /// <param name="package">存檔內容，須可讀寫且可定位。</param>
-    /// <param name="isolation">無法解析公式的隔離結果；沒有隔離時為 <see langword="null"/>。</param>
+    /// <param name="isolation">公式的隔離結果；沒有隔離時為 <see langword="null"/>。</param>
     /// <param name="evaluatesFormulas">若存檔時要計算公式則為 <see langword="true"/>；否則為 <see langword="false"/>。</param>
     public static void Rewrite(
         XLWorkbook workbook, MemoryStream package, UnparsableFormulaIsolation? isolation, bool evaluatesFormulas
@@ -62,7 +62,9 @@ internal static class FormulaPackageRewriter {
                 (OpenXmlPackaging.WorksheetPart)workbookPart.GetPartById(relationshipId);
 
             RewriteCells(worksheetPart, workbook.Worksheet(name), isolated, staleCells[name], evaluatesFormulas);
-            RestoreTableFormulas(worksheetPart, isolated);
+            RestoreTableFormulas(
+                worksheetPart, isolated, isolation?.ColumnFormulas.Where(x => x.SheetName == name) ?? []
+            );
         }
     }
 
@@ -180,7 +182,8 @@ internal static class FormulaPackageRewriter {
 
     private static void RestoreTableFormulas(
         OpenXmlPackaging.WorksheetPart worksheetPart,
-        IReadOnlyList<UnparsableFormulaIsolation.IsolatedFormula> isolated
+        IReadOnlyList<UnparsableFormulaIsolation.IsolatedFormula> isolated,
+        IEnumerable<(string SheetName, string TableRange, int FieldIndex, string Formula)> consistentColumns
     ) {
         if (isolated.Count == 0) {
             return;
@@ -202,6 +205,19 @@ internal static class FormulaPackageRewriter {
             ];
             foreach (OpenXmlSpreadsheet.CalculatedColumnFormula columnFormula in columnFormulas) {
                 columnFormula.Remove();
+                changed = true;
+            }
+
+            // 每個被隔離的公式使用不同的暫代公式，原本一致的表格欄在存檔時可能不再一致，須補回欄公式
+            foreach ((_, _, int fieldIndex, string formula) in consistentColumns
+                .Where(x => x.TableRange == table.Reference?.Value)
+            ) {
+                OpenXmlSpreadsheet.TableColumn column = table
+                    .Descendants<OpenXmlSpreadsheet.TableColumn>()
+                    .ElementAt(fieldIndex);
+                // 與 ClosedXML 寫出欄公式時相同，不含開頭的等號
+                string text = formula.TrimStart('=');
+                column.CalculatedColumnFormula = new OpenXmlSpreadsheet.CalculatedColumnFormula(text);
                 changed = true;
             }
 
