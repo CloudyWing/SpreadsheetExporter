@@ -125,6 +125,8 @@ SpreadsheetManager.SetRenderer(static () => new ExcelRenderer(new ExcelRendererO
 
 此選項預設關閉，限制與細節見 [輸出前計算公式](./docs/articles/spreadsheet-document.md#輸出前計算公式)。
 
+需要找出沒有結果或結果為錯誤值的公式時，可啟用 [公式診斷](./docs/articles/spreadsheet-document.md#公式診斷)。
+
 ## 列印、圖片與導覽
 
 頁首頁尾與圖片的設定方式如下：

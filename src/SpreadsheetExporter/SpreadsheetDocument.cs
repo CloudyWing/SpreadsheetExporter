@@ -73,6 +73,56 @@ public sealed class SpreadsheetDocument {
     public SpreadsheetStyleRegistry Styles { get; private set; } = new();
 
     /// <summary>
+    /// Gets or sets a value indicating whether exports collect formula diagnostics.
+    /// </summary>
+    /// <value>
+    /// <see langword="true"/> to collect formula diagnostics; otherwise, <see langword="false"/>.
+    /// Default is <see langword="false"/>.
+    /// </value>
+    public bool IsFormulaDiagnosticsEnabled { get; set; }
+
+    /// <summary>
+    /// Gets the formula diagnostics of the most recent export.
+    /// </summary>
+    /// <value>
+    /// The formula diagnostics, or an empty collection when the export found no problem.
+    /// <see langword="null"/> when no diagnostics are available because the document has not been exported,
+    /// <see cref="IsFormulaDiagnosticsEnabled"/> was <see langword="false"/> during the most recent export, or that
+    /// export failed before rendering completed.
+    /// </value>
+    /// <remarks>
+    /// <para>
+    /// <see cref="ExportFile(string, SpreadsheetFileMode)"/>,
+    /// <see cref="ExportFileAsync(string, SpreadsheetFileMode, CancellationToken)"/>, and
+    /// <see cref="ExportAsync(Stream, CancellationToken)"/> write the target after rendering completes, so the
+    /// diagnostics are kept when that write fails. <see cref="Export(Stream)"/> writes while rendering, so the value is
+    /// <see langword="null"/> when a write fails.
+    /// </para>
+    /// <para>
+    /// An export that is rejected before it starts leaves the value unchanged: the options passed to
+    /// <see cref="Export(ExportOptions)"/> are <see langword="null"/>, the stream is <see langword="null"/> or not
+    /// writable, the path passed to <see cref="ExportFileAsync(string, SpreadsheetFileMode, CancellationToken)"/>
+    /// is <see langword="null"/>, or the token is already canceled.
+    /// <see cref="ExportFile(string, SpreadsheetFileMode)"/> checks its path, and
+    /// <see cref="ExportFileAsync(string, SpreadsheetFileMode, CancellationToken)"/> checks an empty path, only after
+    /// rendering completes, so the value already belongs to that export when such a path throws.
+    /// </para>
+    /// </remarks>
+    public IReadOnlyList<FormulaDiagnostic>? FormulaDiagnostics { get; private set; }
+
+    /// <summary>
+    /// Sets a value indicating whether exports collect formula diagnostics.
+    /// </summary>
+    /// <param name="enabled">
+    /// <see langword="true"/> to collect formula diagnostics; otherwise, <see langword="false"/>.
+    /// </param>
+    /// <returns>The current <see cref="SpreadsheetDocument"/> instance.</returns>
+    public SpreadsheetDocument SetFormulaDiagnosticsEnabled(bool enabled = true) {
+        IsFormulaDiagnosticsEnabled = enabled;
+        return this;
+    }
+
+    /// <summary>
     /// Sets the default sheet name prefix used when creating sheets without an explicit name.
     /// </summary>
     /// <param name="defaultSheetName">The default sheet name prefix.</param>
@@ -206,7 +256,10 @@ public sealed class SpreadsheetDocument {
     public IReadOnlyList<LayoutDiagnostic> GetRendererCapabilityDiagnostics() {
         return renderer is ISpreadsheetRendererWithCapabilities capableRenderer
             ? RendererCapabilityValidator.GetDiagnostics(
-                BuildLayouts(GetTemplateLayouts()), DefaultFont, capableRenderer.Capabilities
+                BuildLayouts(GetTemplateLayouts()),
+                DefaultFont,
+                IsFormulaDiagnosticsEnabled,
+                capableRenderer.Capabilities
             )
             : [];
     }
@@ -231,8 +284,14 @@ public sealed class SpreadsheetDocument {
     /// A sheet has more than 1024 manual page breaks, an anchor hyperlink has no valid target, an anchor name is
     /// declared more than once, or a page header or footer is longer than 255 characters.
     /// </exception>
+    /// <exception cref="NotSupportedException">
+    /// <see cref="IsFormulaDiagnosticsEnabled"/> is <see langword="true"/> and the renderer does not implement
+    /// <see cref="ISpreadsheetFormulaDiagnosticsRenderer"/>.
+    /// </exception>
     public byte[] Export() {
-        return renderer.Render(CreateLayouts());
+        FormulaDiagnostics = null;
+
+        return RenderToArray(CreateLayouts());
     }
 
     /// <summary>
@@ -251,12 +310,18 @@ public sealed class SpreadsheetDocument {
     /// an anchor hyperlink has no valid target, an anchor name is declared more than once, or a page header or footer
     /// is longer than 255 characters.
     /// </exception>
+    /// <exception cref="NotSupportedException">
+    /// <see cref="IsFormulaDiagnosticsEnabled"/> is <see langword="true"/> and the renderer does not implement
+    /// <see cref="ISpreadsheetFormulaDiagnosticsRenderer"/>.
+    /// </exception>
     public byte[] Export(ExportOptions options) {
         ArgumentNullException.ThrowIfNull(options);
 
         if (!options.ValidateLayout && !options.ValidateCapabilities) {
             return Export();
         }
+
+        FormulaDiagnostics = null;
 
         if (sheets.Count == 0) {
             throw new SheetDefinitionNotFoundException();
@@ -277,7 +342,9 @@ public sealed class SpreadsheetDocument {
 
         if (options.ValidateCapabilities && renderer is ISpreadsheetRendererWithCapabilities capableRenderer) {
             diagnostics.AddRange(
-                RendererCapabilityValidator.GetDiagnostics(layouts, DefaultFont, capableRenderer.Capabilities)
+                RendererCapabilityValidator.GetDiagnostics(
+                    layouts, DefaultFont, IsFormulaDiagnosticsEnabled, capableRenderer.Capabilities
+                )
             );
         }
 
@@ -285,7 +352,7 @@ public sealed class SpreadsheetDocument {
             throw new SpreadsheetLayoutException(diagnostics);
         }
 
-        return renderer.Render(layouts);
+        return RenderToArray(layouts);
     }
 
     /// <summary>
@@ -296,6 +363,10 @@ public sealed class SpreadsheetDocument {
     /// <exception cref="SpreadsheetLayoutException">
     /// A sheet has more than 1024 manual page breaks, an anchor hyperlink has no valid target, an anchor name is
     /// declared more than once, or a page header or footer is longer than 255 characters.
+    /// </exception>
+    /// <exception cref="NotSupportedException">
+    /// <see cref="IsFormulaDiagnosticsEnabled"/> is <see langword="true"/> and the renderer does not implement
+    /// <see cref="ISpreadsheetFormulaDiagnosticsRenderer"/>.
     /// </exception>
     public void ExportFile(string path, SpreadsheetFileMode fileMode = SpreadsheetFileMode.Create) {
         byte[] bytes = Export();
@@ -320,9 +391,19 @@ public sealed class SpreadsheetDocument {
     /// A sheet has more than 1024 manual page breaks, an anchor hyperlink has no valid target, an anchor name is
     /// declared more than once, or a page header or footer is longer than 255 characters.
     /// </exception>
+    /// <exception cref="NotSupportedException">
+    /// <see cref="IsFormulaDiagnosticsEnabled"/> is <see langword="true"/> and the renderer does not implement
+    /// <see cref="ISpreadsheetFormulaDiagnosticsRenderer"/>.
+    /// </exception>
     public void Export(Stream stream) {
         ValidateWritableStream(stream);
+        FormulaDiagnostics = null;
         List<SheetLayout> layouts = CreateLayouts();
+
+        if (IsFormulaDiagnosticsEnabled) {
+            RenderWithFormulaDiagnostics(layouts, stream);
+            return;
+        }
 
         if (renderer is ISpreadsheetStreamRenderer streamRenderer) {
             streamRenderer.Render(layouts, stream);
@@ -351,9 +432,14 @@ public sealed class SpreadsheetDocument {
     /// declared more than once, or a page header or footer is longer than 255 characters.
     /// </exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> is canceled.</exception>
+    /// <exception cref="NotSupportedException">
+    /// <see cref="IsFormulaDiagnosticsEnabled"/> is <see langword="true"/> and the renderer does not implement
+    /// <see cref="ISpreadsheetFormulaDiagnosticsRenderer"/>.
+    /// </exception>
     public async Task ExportAsync(Stream stream, CancellationToken cancellationToken = default) {
         ValidateWritableStream(stream);
         cancellationToken.ThrowIfCancellationRequested();
+        FormulaDiagnostics = null;
 
         using MemoryStream buffer = RenderToBuffer();
         await buffer.CopyToAsync(stream, cancellationToken).ConfigureAwait(false);
@@ -379,6 +465,10 @@ public sealed class SpreadsheetDocument {
     /// <paramref name="fileMode"/> is <see cref="SpreadsheetFileMode.CreateNew"/> and the file already exists.
     /// </exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> is canceled.</exception>
+    /// <exception cref="NotSupportedException">
+    /// <see cref="IsFormulaDiagnosticsEnabled"/> is <see langword="true"/> and the renderer does not implement
+    /// <see cref="ISpreadsheetFormulaDiagnosticsRenderer"/>.
+    /// </exception>
     public async Task ExportFileAsync(
         string path,
         SpreadsheetFileMode fileMode = SpreadsheetFileMode.Create,
@@ -386,6 +476,7 @@ public sealed class SpreadsheetDocument {
     ) {
         ArgumentNullException.ThrowIfNull(path);
         cancellationToken.ThrowIfCancellationRequested();
+        FormulaDiagnostics = null;
 
         using MemoryStream buffer = RenderToBuffer();
         FileStream fileStream = new(
@@ -493,23 +584,50 @@ public sealed class SpreadsheetDocument {
         return diagnostics;
     }
 
+    private byte[] RenderToArray(IReadOnlyList<SheetLayout> layouts) {
+        if (!IsFormulaDiagnosticsEnabled) {
+            return renderer.Render(layouts);
+        }
+
+        using MemoryStream buffer = new();
+        RenderWithFormulaDiagnostics(layouts, buffer);
+        return buffer.ToArray();
+    }
+
     private MemoryStream RenderToBuffer() {
         List<SheetLayout> layouts = CreateLayouts();
 
-        if (renderer is ISpreadsheetStreamRenderer streamRenderer) {
-            MemoryStream buffer = new();
-            try {
-                streamRenderer.Render(layouts, buffer);
-            } catch {
-                buffer.Dispose();
-                throw;
-            }
-
-            buffer.Position = 0;
-            return buffer;
+        if (IsFormulaDiagnosticsEnabled) {
+            return CreateBuffer(x => RenderWithFormulaDiagnostics(layouts, x));
         }
 
-        return new MemoryStream(renderer.Render(layouts), writable: false);
+        return renderer is ISpreadsheetStreamRenderer streamRenderer
+            ? CreateBuffer(x => streamRenderer.Render(layouts, x))
+            : new MemoryStream(renderer.Render(layouts), writable: false);
+    }
+
+    private static MemoryStream CreateBuffer(Action<Stream> render) {
+        MemoryStream buffer = new();
+        try {
+            render(buffer);
+        } catch {
+            buffer.Dispose();
+            throw;
+        }
+
+        buffer.Position = 0;
+        return buffer;
+    }
+
+    private void RenderWithFormulaDiagnostics(IReadOnlyList<SheetLayout> layouts, Stream stream) {
+        if (renderer is not ISpreadsheetFormulaDiagnosticsRenderer diagnosticsRenderer) {
+            throw new NotSupportedException(
+                $"Formula diagnostics are enabled, but renderer '{renderer.GetType().FullName}' "
+                + $"does not implement {nameof(ISpreadsheetFormulaDiagnosticsRenderer)}."
+            );
+        }
+
+        FormulaDiagnostics = diagnosticsRenderer.RenderWithFormulaDiagnostics(layouts, stream);
     }
 
     private static FileMode ToFileMode(SpreadsheetFileMode fileMode) {

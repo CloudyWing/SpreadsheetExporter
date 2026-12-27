@@ -1,5 +1,31 @@
 # Changelog
 
+## v3.7.0 (2026-12-27)
+
+### New Features
+
+- 新增公式診斷。`SpreadsheetDocument.SetFormulaDiagnosticsEnabled` 啟用後，匯出時會將沒有計算結果或結果為錯誤值的公式儲存格列在 `FormulaDiagnostics`，每筆含工作表、欄列索引、狀態與錯誤值。自訂 renderer 可實作 `ISpreadsheetFormulaDiagnosticsRenderer` 提供診斷。
+- `RendererCapabilities` 新增 `SupportsFormulaDiagnostics`，`ExcelRenderer` 已支援。
+
+### Behavior Changes
+
+3.6 升級至 3.7 時可能觀察到的行為變更，完整說明見 [Migration Notes](docs/articles/migration-notes.md#v36--v37)。
+
+- 開啟 `EvaluateFormulas` 時，含無法解析公式的檔案，其餘公式會寫入先前沒有的計算結果。
+- 開啟 `EvaluateFormulas` 時，`N(A2)` 這類公式與引用它的公式不再寫入結果。
+- 開啟 `EvaluateFormulas` 時，公式在存檔前逐一檢查能否解析，匯出時間隨公式數量增加。
+- template 中無法解析的公式不再使匯出拋出 `ParsingException`。以該例外擋下錯誤公式的程式須改用公式診斷。
+- 活頁簿有無法解析或沒有寫入結果的公式時，`Export(Stream)` 可能先於記憶體中建立完整檔案，記憶體用量接近匯出 `byte[]`。
+
+### Bug Fixes
+
+- 修正開啟 `EvaluateFormulas` 時，任一公式無法解析會使整份檔案的公式都沒有計算結果的問題。現在該儲存格與引用它的公式沒有結果，其餘公式照常寫入結果，少數例外見說明文件的「公式診斷」。
+- 修正開啟 `EvaluateFormulas` 且活頁簿含循環參照或計算引擎沒有實作的運算時，輸出檔可能缺少結果型別，使 Excel 無法開啟檔案的問題。
+- 修正 template 中無法解析的公式因文字含有較新函式的名稱，使匯出拋出 `ParsingException` 的問題，例如 `'[Book.xlsx]Sheet1'!A1`、`CONCATENATE(1，2)`。現在該儲存格保留公式、沒有結果。
+- 修正 `ExcelRenderer` 子類別建立的 Excel 表格欄內含無法解析的公式，使匯出拋出 `ParsingException` 的問題。
+- 修正開啟 `EvaluateFormulas` 時，`N(A2)` 這類把參照傳給 `N` 的公式寫入錯誤結果的問題。現在這類公式與引用它的公式沒有結果，由 Excel 開啟時計算。
+- 修正開啟 `EvaluateFormulas` 時，公式的文字結果含控制字元使匯出拋出 `ArgumentException` 的問題。現在該儲存格與引用它的公式沒有結果。`ExcelRenderer` 子類別改寫陣列公式第一格時的限制見說明文件。
+
 ## v3.6.0 (2026-12-26)
 
 ### New Features

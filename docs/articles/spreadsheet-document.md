@@ -57,6 +57,8 @@ document.ConfigureProperties(properties => {
 
 值為 `null` 或空字串時不寫入檔案。含有 XML 不允許的字元時拋出 `ArgumentException`。
 
+匯出時需要找出沒有結果或結果為錯誤值的公式，可呼叫 `SetFormulaDiagnosticsEnabled()`，見 [公式診斷](#公式診斷)。
+
 文件層級 named styles 可透過 `UseStyles(...)` 設定：
 
 ```csharp
@@ -161,7 +163,7 @@ try {
 | `SE-LAYOUT-011` | `HeaderFooterTooLong` | 頁首或頁尾超過 255 字，匯出時一律拋出例外 |
 | `SE-RENDERER-001` | `UnsupportedRendererCapability` | renderer 不支援文件使用的功能，由 `GetRendererCapabilityDiagnostics()` 回報 |
 
-`CreateSheet` 只會在建立時避開重複名稱；透過 `SheetName` 或 `SetSheetName` 改名時不會檢查，以便依任意順序調換名稱，請在匯出前以診斷 API 確認。
+`CreateSheet` 只會在建立時避開重複名稱；透過 `SheetName` 或 `SetSheetName` 改名時不會檢查，請在匯出前以診斷 API 確認。
 
 檢查超連結目標時會呼叫儲存格的超連結 generator。匯出時每個儲存格呼叫一次，`Export(ExportOptions)` 啟用 `ValidateLayout` 時另加一次，`GetLayoutDiagnostics()` 呼叫兩次。generator 須無副作用且每次回傳相同結果。未呼叫診斷 API 就直接 `Export()` 時，指向不存在工作表的連結仍會寫入檔案。
 
@@ -232,7 +234,17 @@ using FileStream stream = File.Create($"report{document.FileNameExtension}");
 document.Export(stream);
 ```
 
-Renderer 實作 `ISpreadsheetStreamRenderer` 時（例如 `ExcelRenderer`）會直接寫入 stream，不另外建立 `byte[]`；若 render 中途失敗，stream 可能已寫入部分內容。只實作 `ISpreadsheetRenderer` 的 renderer 會先取得 `byte[]` 再寫入 stream。
+Renderer 實作 `ISpreadsheetStreamRenderer` 時（例如 `ExcelRenderer`）會直接寫入 stream，不另外建立 `byte[]`。若 render 中途失敗，stream 可能已寫入部分內容。只實作 `ISpreadsheetRenderer` 的 renderer 會先取得 `byte[]` 再寫入 stream。
+
+但 `ExcelRenderer` 在下列任一情況會先於記憶體中建立完整檔案再寫入 stream，記憶體用量接近匯出 `byte[]`：
+
+- `DefaultFont` 指定的字型名稱或字級與 Calibri 11 不同。
+- `EvaluateFormulas` 開啟，且至少一個公式無法解析。
+- `EvaluateFormulas` 開啟，且有公式沒有寫入結果，例如循環參照、把參照傳給 `N`，或文字結果含控制字元。
+- template 有無法解析、且文字中含有較新函式名稱的公式（見 [輸出前計算公式](#輸出前計算公式)），不論 `EvaluateFormulas` 是否開啟。
+- `ExcelRenderer` 子類別建立 Excel 表格，且表格內有無法解析的公式，不論 `EvaluateFormulas` 是否開啟。
+
+啟用 [公式診斷](#公式診斷) 而 renderer 沒有實作 `ISpreadsheetFormulaDiagnosticsRenderer` 時，拋出 `NotSupportedException`，stream 不會寫入任何內容。
 
 `stream` 為 `null` 時拋出 `ArgumentNullException`，stream 不可寫入時拋出 `ArgumentException`，尚未建立任何工作表時拋出 `SheetDefinitionNotFoundException`。非同步匯出的 `ExportAsync` 同樣適用。
 
@@ -895,9 +907,16 @@ services.AddSingleton<ISpreadsheetRenderer>(_ => new ExcelRenderer(
 
 - 選項對 `Export()` 與 `Export(Stream)` 都生效，文件設定了 `SpreadsheetDocument.DefaultFont` 時也一樣。
 - 檔案同時標示為開啟時完整重算，Excel 開啟後會重新計算所有公式，顯示的數字以 Excel 的計算為準。
-- 公式由 ClosedXML 的計算引擎計算，支援的函式清單見 [ClosedXML 函式支援清單](https://docs.closedxml.io/en/latest/features/functions.html)。使用引擎不支援的函式（如 `AVERAGEIFS`、`INDIRECT`）時，該儲存格寫入 `#NAME?` 錯誤值，只讀取計算結果的檢視器會直接顯示 `#NAME?`。
-- 公式使用不支援的函式或計算失敗時，輸出照常完成，同一份檔案中其他公式的結果照常寫入。函式庫不提供不支援函式的診斷。
 - 每個公式都要計算，輸出時間隨公式數量增加。
+- 公式由 ClosedXML 的計算引擎計算，支援的函式清單見 [ClosedXML 函式支援清單](https://docs.closedxml.io/en/latest/features/functions.html)。使用引擎不支援的函式（如 `AVERAGEIFS`、`INDIRECT`）時，該儲存格寫入 `#NAME?` 錯誤值，只讀取計算結果的檢視器會直接顯示 `#NAME?`。
+- 公式計算結果為錯誤值時，輸出照常完成，儲存格寫入該錯誤值。
+- 公式無法解析時（例如使用全形逗號的 `SUM(1，2)`），該儲存格保留公式、沒有結果，引用它的公式也沒有結果，其餘公式照常計算，少數例外見 [公式診斷](#公式診斷) 的限制。
+- 屬於循環參照，或使用引擎沒有實作的運算（例如 `@A1`）的儲存格沒有結果，檔案仍可由 Excel 開啟。這類儲存格被其他公式引用時的限制見 [公式診斷](#公式診斷)。
+- 把參照傳給 `N` 的公式（例如 `N(A2)`、`N(IF(TRUE,A2))`）沒有結果，引用它的公式也沒有結果，因為計算引擎會讀錯儲存格。`N("備註")`、`N(5)`、`N(A2>1)` 這類傳入值的寫法不受影響。傳入定義名稱時一律視為參照。
+- 公式的文字結果含控制字元等 XML 不允許的字元時，該儲存格沒有結果，引用它的公式也沒有結果。例如 `CHAR(7)`，或引用了含控制字元的資料。公式文字本身含這類字元時，匯出拋出 `ArgumentException`。`ExcelRenderer` 子類別設定陣列公式後，又把範圍的第一格改成其他內容時，活頁簿內任何公式的這類結果仍可能使匯出拋出例外。
+- template 中無法解析的公式，如果文字含有較新函式的名稱，匯出同樣照常完成，該儲存格保留公式、沒有結果，`EvaluateFormulas` 未開啟時也一樣。名稱只是其他字詞的一部分也算，例如 `'[Book.xlsx]Sheet1'!A1` 的 `Sheet1` 含 `SHEET`，`CONCATENATE(1，2)` 的 `CONCATENATE` 含 `CONCAT`。
+- `ExcelRenderer` 子類別建立 Excel 表格，且表格內有無法解析的公式時，匯出同樣照常完成，`EvaluateFormulas` 未開啟時也一樣。
+- 需要找出有問題的公式時，啟用 [公式診斷](#公式診斷)。
 
 繼承 `ExcelRenderer` 時，以 `base(options)` 傳入選項：
 
@@ -914,6 +933,67 @@ public class CustomExcelRenderer : ExcelRenderer {
     }
 }
 ```
+
+### 公式診斷
+
+公式診斷列出匯出結果中沒有計算結果或結果為錯誤值的公式儲存格，讓呼叫端在送出檔案前找出有問題的公式。呼叫 `SetFormulaDiagnosticsEnabled()` 啟用後，匯出時會取得診斷，結果從 `SpreadsheetDocument.FormulaDiagnostics` 讀取：
+
+```csharp
+using CloudyWing.SpreadsheetExporter;
+using CloudyWing.SpreadsheetExporter.Renderer.ClosedXML;
+
+SpreadsheetDocument document = new(new ExcelRenderer(new ExcelRendererOptions { EvaluateFormulas = true }));
+document.SetFormulaDiagnosticsEnabled();
+// 建立工作表與 template
+byte[] bytes = document.Export();
+
+foreach (FormulaDiagnostic diagnostic in document.FormulaDiagnostics ?? []) {
+    Console.WriteLine($"{diagnostic.SheetName} 第 {diagnostic.Row + 1} 列第 {diagnostic.Column + 1} 欄: {diagnostic.Status} {diagnostic.ErrorValue}");
+}
+```
+
+`FormulaDiagnostics` 的值代表下列意義：
+
+| 值 | 意義 |
+| --- | --- |
+| `null` | 尚未匯出、最近一次匯出沒有啟用診斷，或最近一次匯出沒有完成 render |
+| 空集合 | 已啟用診斷，沒有需要回報的公式 |
+| 有項目 | 每個需要回報的公式儲存格各一筆，依工作表、列、欄排序 |
+
+`ExportFile`、`ExportFileAsync` 與 `ExportAsync` 在 render 完成後才寫入檔案或 stream，寫入失敗時診斷仍然保留。`Export(Stream)` 在 render 過程中寫入 stream，寫入失敗時 `FormulaDiagnostics` 為 `null`。
+
+匯出在開始前就被拒絕時，`FormulaDiagnostics` 維持前一次的值，例如 stream 為 `null` 或不可寫入、`ExportFileAsync` 的路徑為 `null`，以及權杖已取消。`ExportFile` 的路徑，以及 `ExportFileAsync` 的空字串路徑，在 render 完成後才檢查，這類路徑拋出例外時，診斷已是本次匯出的結果。
+
+每筆 `FormulaDiagnostic` 含工作表名稱 `SheetName`、欄索引 `Column`、列索引 `Row`、狀態 `Status` 與錯誤值 `ErrorValue`。欄與列索引從 0 起算。`ErrorValue` 只在 `ErrorResult` 時有值，例如 `#DIV/0!`。診斷不含公式內容與計算值。
+
+| `Status` | 意義 |
+| --- | --- |
+| `ErrorResult` | 公式已計算，結果是錯誤值 |
+| `UnparsableFormula` | 計算引擎無法解析公式，儲存格保留公式，沒有結果 |
+| `NotCalculated` | 公式沒有計算結果，例如引用了無法解析的儲存格、屬於循環參照，或把參照傳給 `N` |
+| `EvaluationDisabled` | `EvaluateFormulas` 未開啟，所有公式都沒有結果 |
+
+之後的版本可能在 `FormulaDiagnosticStatus` 末端新增值，判斷狀態時須能處理未知的值。
+
+診斷內容以 ClosedXML 的計算結果為準。Excel 開啟檔案時會重新計算，兩者可能不同。
+
+使用時注意兩類限制。第一類影響 Excel 開啟或顯示檔案：
+
+- `SUM(` 這類不完整的公式，或 `ABS(1,2)` 這類引數個數不符的公式，可能使 Excel 無法開啟檔案，`IFS(1` 也相同。開啟 `EvaluateFormulas` 時，這些儲存格列為 `UnparsableFormula`。
+- `LET(x，1，x)` 同樣可能使 Excel 無法開啟檔案。開啟 `EvaluateFormulas` 時，該儲存格列為 `ErrorResult`（`#NAME?`）。
+- 保留公式的儲存格如果使用 `CONCAT`、`XLOOKUP` 這類較新函式，例如 `CONCAT(1，2)` 與 `XLOOKUP(1，2)`，在 Excel 顯示 `#NAME?`。把公式寫成 `_xlfn.CONCAT(1，2)` 時，Excel 顯示 12。
+
+第二類使其他公式也沒有結果：
+
+- 引用無法解析儲存格的公式一律沒有結果，即使結果不受該儲存格內容影響，例如 `ROW(A1)` 或 `IF(TRUE,1,A1)`。
+- 屬於循環參照，或使用引擎沒有實作的運算（例如 `@A1`）的儲存格被其他公式引用時，排在後面的公式也可能沒有結果，診斷列為 `NotCalculated`。
+- 活頁簿有無法解析的公式、把參照傳給 `N` 的公式，或文字結果含控制字元的公式，且開啟 `EvaluateFormulas` 時，兩個範圍大小不同的 `SUMIF`（例如 `SUMIF(A1:A3,">0",B1)`）沒有結果，即使與這些儲存格無關，診斷列為 `NotCalculated`。範圍使用定義名稱、條件引數含函式等無法判斷大小的寫法相同。
+- `ExcelRenderer` 子類別建立 Excel 表格，且活頁簿有上一項所列的任一種公式並開啟 `EvaluateFormulas` 時，文字含 `[` 的公式（例如結構化參照）都沒有結果，診斷列為 `NotCalculated`。
+- 定義名稱的內容屬於上述兩種公式，或把參照傳給 `N` 時，引用該名稱的公式同樣沒有結果，診斷列為 `NotCalculated`。
+
+自訂 renderer 實作 `ISpreadsheetFormulaDiagnosticsRenderer` 後即可提供診斷，並在 `RendererCapabilities.SupportsFormulaDiagnostics` 宣告支援。啟用診斷而 renderer 沒有實作此介面時，匯出拋出 `NotSupportedException`，不寫入 stream，也不建立檔案。實作了 `ISpreadsheetRendererWithCapabilities` 但沒有宣告 `SupportsFormulaDiagnostics` 時，啟用 `ExportOptions.ValidateCapabilities` 的匯出會先拋出 `SpreadsheetLayoutException`。
+
+`ExcelRenderer` 子類別若重新實作 `ISpreadsheetRenderer.Render` 處理輸出位元組，啟用診斷的匯出不會經過該實作，須一併重新實作 `RenderWithFormulaDiagnostics`。
 
 ### Renderer 能力宣告
 
@@ -947,6 +1027,7 @@ if (renderer is ISpreadsheetRendererWithCapabilities capableRenderer) {
 | `SupportsPageMargins` | 任一工作表設定了邊界或水平置中 |
 | `SupportsDocumentProperties` | 文件屬性有任一非空值 |
 | `SupportsPrintArea` | 任一工作表設定了 `PrintArea` |
+| `SupportsFormulaDiagnostics` | 文件啟用了公式診斷 |
 
 ```csharp
 IReadOnlyList<LayoutDiagnostic> diagnostics = document.GetRendererCapabilityDiagnostics();

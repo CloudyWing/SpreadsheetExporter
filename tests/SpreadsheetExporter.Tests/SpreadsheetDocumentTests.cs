@@ -409,13 +409,13 @@ internal class SpreadsheetDocumentTests {
     public void GetRendererCapabilityDiagnostics_WithUnsupportedUsedCapabilities_ShouldReturnDiagnostics() {
         SpreadsheetDocument sut = CreateDocumentUsingAllCapabilities(
             new CapabilityRenderer(new RendererCapabilities())
-        );
+        ).SetFormulaDiagnosticsEnabled();
 
         IReadOnlyList<LayoutDiagnostic> diagnostics = sut.GetRendererCapabilityDiagnostics();
         string[] messages = diagnostics.Select(x => x.Message).ToArray();
 
         using (Assert.EnterMultipleScope()) {
-            Assert.That(diagnostics, Has.Count.EqualTo(17));
+            Assert.That(diagnostics, Has.Count.EqualTo(18));
             Assert.That(
                 diagnostics.Select(x => x.Code),
                 Is.All.EqualTo(LayoutDiagnosticCodes.UnsupportedRendererCapability)
@@ -437,6 +437,7 @@ internal class SpreadsheetDocumentTests {
             Assert.That(messages, Has.Some.Contains(nameof(RendererCapabilities.SupportsPageMargins)));
             Assert.That(messages, Has.Some.Contains(nameof(RendererCapabilities.SupportsDocumentProperties)));
             Assert.That(messages, Has.Some.Contains(nameof(RendererCapabilities.SupportsPrintArea)));
+            Assert.That(messages, Has.Some.Contains(nameof(RendererCapabilities.SupportsFormulaDiagnostics)));
         }
     }
 
@@ -511,9 +512,11 @@ internal class SpreadsheetDocumentTests {
             SupportsHeaderFooter = true,
             SupportsPageMargins = true,
             SupportsDocumentProperties = true,
-            SupportsPrintArea = true
+            SupportsPrintArea = true,
+            SupportsFormulaDiagnostics = true
         };
-        SpreadsheetDocument sut = CreateDocumentUsingAllCapabilities(new CapabilityRenderer(capabilities));
+        SpreadsheetDocument sut = CreateDocumentUsingAllCapabilities(new CapabilityRenderer(capabilities))
+            .SetFormulaDiagnosticsEnabled();
 
         IReadOnlyList<LayoutDiagnostic> diagnostics = sut.GetRendererCapabilityDiagnostics();
 
@@ -2834,6 +2837,235 @@ internal class SpreadsheetDocumentTests {
         }
     }
 
+    [Test]
+    public void Export_DiagnosticsDisabledByDefault_ShouldNotUseDiagnosticsRenderer() {
+        FakeDiagnosticsRenderer renderer = new();
+        SpreadsheetDocument sut = CreateDocumentWithEmptySheet(renderer);
+
+        sut.Export();
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(sut.IsFormulaDiagnosticsEnabled, Is.False);
+            Assert.That(sut.FormulaDiagnostics, Is.Null);
+            Assert.That(renderer.DiagnosticsRenderCount, Is.Zero);
+            Assert.That(renderer.RenderCount, Is.EqualTo(1));
+            Assert.That(
+                sut.GetRendererCapabilityDiagnostics().Select(x => x.Message),
+                Has.None.Contains(nameof(RendererCapabilities.SupportsFormulaDiagnostics))
+            );
+        }
+    }
+
+    [Test]
+    public void Export_DiagnosticsEnabled_ShouldKeepDiagnosticsReturnedByRenderer() {
+        FakeDiagnosticsRenderer renderer = new();
+        SpreadsheetDocument sut = CreateDocumentWithEmptySheet(renderer);
+
+        SpreadsheetDocument returned = sut.SetFormulaDiagnosticsEnabled();
+        byte[] bytes = sut.Export();
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(returned, Is.SameAs(sut));
+            Assert.That(renderer.DiagnosticsRenderCount, Is.EqualTo(1));
+            Assert.That(renderer.RenderCount, Is.Zero);
+            Assert.That(sut.FormulaDiagnostics, Is.SameAs(renderer.Diagnostics));
+            Assert.That(bytes, Is.EqualTo(ExportedBytes));
+        }
+    }
+
+    [Test]
+    public async Task Export_DiagnosticsEnabledWithUnsupportedRenderer_ShouldThrowWithoutWritingAsync(
+        [Values] bool useStreamRenderer
+    ) {
+        ISpreadsheetRenderer renderer = useStreamRenderer ? new FakeStreamRenderer() : new FakeRenderer();
+        SpreadsheetDocument sut = CreateDocumentWithEmptySheet(renderer).SetFormulaDiagnosticsEnabled();
+        string path = Path.Combine(TestContext.CurrentContext.WorkDirectory, $"{Guid.NewGuid():N}.xlsx");
+        using MemoryStream stream = new();
+        string expectedMessage = $"Formula diagnostics are enabled, but renderer '{renderer.GetType().FullName}' "
+            + "does not implement ISpreadsheetFormulaDiagnosticsRenderer.";
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(
+                () => sut.Export(), Throws.TypeOf<NotSupportedException>().With.Message.EqualTo(expectedMessage)
+            );
+            Assert.That(
+                () => sut.Export(new ExportOptions { ValidateLayout = true }), Throws.TypeOf<NotSupportedException>()
+            );
+            Assert.That(() => sut.ExportFile(path), Throws.TypeOf<NotSupportedException>());
+            Assert.That(() => sut.Export(stream), Throws.TypeOf<NotSupportedException>());
+            await Assert.ThrowsAsync<NotSupportedException>(async () => await sut.ExportAsync(stream));
+            await Assert.ThrowsAsync<NotSupportedException>(async () => await sut.ExportFileAsync(path));
+            Assert.That(stream.Length, Is.Zero);
+            Assert.That(File.Exists(path), Is.False);
+            Assert.That(sut.FormulaDiagnostics, Is.Null);
+        }
+    }
+
+    [Test]
+    public void Export_AfterFailedExport_ShouldClearDiagnostics() {
+        FakeDiagnosticsRenderer renderer = new();
+        SpreadsheetDocument sut = CreateDocumentWithEmptySheet(renderer).SetFormulaDiagnosticsEnabled();
+        sut.Export();
+
+        renderer.ShouldFail = true;
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(() => sut.Export(), Throws.InvalidOperationException);
+            Assert.That(sut.FormulaDiagnostics, Is.Null);
+        }
+    }
+
+    [Test]
+    public void Export_AfterDisablingDiagnostics_ShouldClearDiagnostics() {
+        SpreadsheetDocument sut = CreateDocumentWithEmptySheet(new FakeDiagnosticsRenderer())
+            .SetFormulaDiagnosticsEnabled();
+        sut.Export();
+
+        sut.SetFormulaDiagnosticsEnabled(false).Export();
+
+        Assert.That(sut.FormulaDiagnostics, Is.Null);
+    }
+
+    [Test]
+    public void ExportFile_WhenWritingFails_ShouldKeepDiagnostics() {
+        FakeDiagnosticsRenderer renderer = new();
+        SpreadsheetDocument sut = CreateDocumentWithEmptySheet(renderer).SetFormulaDiagnosticsEnabled();
+        string path = Path.Combine(TestContext.CurrentContext.WorkDirectory, $"{Guid.NewGuid():N}", "missing.xlsx");
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(() => sut.ExportFile(path), Throws.TypeOf<DirectoryNotFoundException>());
+            Assert.That(sut.FormulaDiagnostics, Is.SameAs(renderer.Diagnostics));
+        }
+    }
+
+    [Test]
+    public async Task Export_DiagnosticsDisabled_ShouldNotUseDiagnosticsRendererInAnyMethodAsync() {
+        FakeDiagnosticsRenderer renderer = new();
+        SpreadsheetDocument sut = CreateDocumentWithEmptySheet(renderer);
+        string path = Path.Combine(TestContext.CurrentContext.WorkDirectory, $"{Guid.NewGuid():N}.xlsx");
+        using MemoryStream stream = new();
+
+        try {
+            sut.Export();
+            sut.Export(new ExportOptions { ValidateLayout = true });
+            sut.ExportFile(path);
+            sut.Export(stream);
+            await sut.ExportAsync(stream);
+            await sut.ExportFileAsync(path);
+        } finally {
+            File.Delete(path);
+        }
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(renderer.DiagnosticsRenderCount, Is.Zero);
+            Assert.That(renderer.RenderCount, Is.EqualTo(6));
+            Assert.That(sut.FormulaDiagnostics, Is.Null);
+        }
+    }
+
+    [Test]
+    public async Task Export_RejectedBeforeStarting_ShouldKeepPreviousDiagnosticsAsync() {
+        FakeDiagnosticsRenderer renderer = new();
+        SpreadsheetDocument sut = CreateDocumentWithEmptySheet(renderer).SetFormulaDiagnosticsEnabled();
+        sut.Export();
+        string path = Path.Combine(TestContext.CurrentContext.WorkDirectory, $"{Guid.NewGuid():N}.xlsx");
+        using MemoryStream readOnly = new([], writable: false);
+        using MemoryStream stream = new();
+        CancellationToken canceled = new(canceled: true);
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(() => sut.Export((Stream)null!), Throws.ArgumentNullException);
+            Assert.That(() => sut.Export(readOnly), Throws.ArgumentException);
+            await Assert.ThrowsAsync<ArgumentNullException>(async () => await sut.ExportAsync(null!));
+            await Assert.ThrowsAsync<ArgumentException>(async () => await sut.ExportAsync(readOnly));
+            await Assert.ThrowsAsync<ArgumentNullException>(async () => await sut.ExportFileAsync(null!));
+            Assert.That(
+                async () => await sut.ExportAsync(stream, canceled), Throws.InstanceOf<OperationCanceledException>()
+            );
+            Assert.That(
+                async () => await sut.ExportFileAsync(path, cancellationToken: canceled),
+                Throws.InstanceOf<OperationCanceledException>()
+            );
+            Assert.That(sut.FormulaDiagnostics, Is.SameAs(renderer.Diagnostics));
+            Assert.That(renderer.DiagnosticsRenderCount, Is.EqualTo(1));
+        }
+    }
+
+    [TestCase("")]
+    [TestCase(null)]
+    public void ExportFile_InvalidPath_ShouldReplaceDiagnosticsBeforeThrowing(string? path) {
+        FakeDiagnosticsRenderer renderer = new();
+        SpreadsheetDocument sut = CreateDocumentWithEmptySheet(renderer).SetFormulaDiagnosticsEnabled();
+        sut.Export();
+        IReadOnlyList<FormulaDiagnostic> second = [
+            new FormulaDiagnostic("Sheet1", 3, 4, FormulaDiagnosticStatus.EvaluationDisabled, null)
+        ];
+        renderer.Diagnostics = second;
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(() => sut.ExportFile(path!), Throws.InstanceOf<ArgumentException>());
+            Assert.That(sut.FormulaDiagnostics, Is.SameAs(second));
+        }
+    }
+
+    [Test]
+    public async Task ExportFileAsync_EmptyPath_ShouldReplaceDiagnosticsBeforeThrowingAsync() {
+        FakeDiagnosticsRenderer renderer = new();
+        SpreadsheetDocument sut = CreateDocumentWithEmptySheet(renderer).SetFormulaDiagnosticsEnabled();
+        sut.Export();
+        IReadOnlyList<FormulaDiagnostic> second = [
+            new FormulaDiagnostic("Sheet1", 3, 4, FormulaDiagnosticStatus.EvaluationDisabled, null)
+        ];
+        renderer.Diagnostics = second;
+
+        using (Assert.EnterMultipleScope()) {
+            await Assert.ThrowsAsync<ArgumentException>(async () => await sut.ExportFileAsync(""));
+            Assert.That(sut.FormulaDiagnostics, Is.SameAs(second));
+        }
+    }
+
+    [Test]
+    public void Export_StreamWriteFails_ShouldClearDiagnostics() {
+        SpreadsheetDocument sut = CreateDocumentWithEmptySheet(new FakeDiagnosticsRenderer())
+            .SetFormulaDiagnosticsEnabled();
+        sut.Export();
+        // 固定容量小於輸出內容，寫入時拋出例外
+        using MemoryStream stream = new(new byte[1]);
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(() => sut.Export(stream), Throws.TypeOf<NotSupportedException>());
+            Assert.That(sut.FormulaDiagnostics, Is.Null);
+        }
+    }
+
+    [Test]
+    public void GetRendererCapabilityDiagnostics_DiagnosticsEnabledWithoutCapability_ShouldReportDiagnostic() {
+        SpreadsheetDocument sut = CreateDocumentWithEmptySheet(new CapabilityRenderer(new RendererCapabilities()))
+            .SetFormulaDiagnosticsEnabled();
+
+        IReadOnlyList<LayoutDiagnostic> diagnostics = sut.GetRendererCapabilityDiagnostics();
+
+        LayoutDiagnostic diagnostic = diagnostics.Single(
+            x => x.Message.Contains(nameof(RendererCapabilities.SupportsFormulaDiagnostics))
+        );
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(diagnostic.Code, Is.EqualTo("SE-RENDERER-001"));
+            Assert.That(
+                diagnostic.Message,
+                Is.EqualTo(
+                    "Renderer capability 'SupportsFormulaDiagnostics' is disabled, "
+                    + "but formula diagnostics are enabled."
+                )
+            );
+            Assert.That(diagnostic.Range, Is.Null);
+            Assert.That(diagnostic.Source, Is.Null);
+            Assert.That(
+                () => sut.Export(new ExportOptions { ValidateCapabilities = true }),
+                Throws.TypeOf<SpreadsheetLayoutException>()
+            );
+        }
+    }
+
     private static SpreadsheetDocument CreateDocumentWithEmptySheet(ISpreadsheetRenderer renderer) {
         SpreadsheetDocument document = new(renderer);
         document.CreateSheet("Sheet1").AddTemplate(new StubSheetTemplate(new TemplateLayout([], 0, new Dictionary<int, double?>())));
@@ -2884,6 +3116,39 @@ internal class SpreadsheetDocumentTests {
             RenderCount++;
             RenderedLayouts = layouts.ToList();
             return ExportedBytes;
+        }
+    }
+
+    private sealed class FakeDiagnosticsRenderer : ISpreadsheetFormulaDiagnosticsRenderer {
+        public string ContentType => FakeRenderer.ExpectedContentType;
+
+        public string FileNameExtension => FakeRenderer.ExpectedFileNameExtension;
+
+        public IReadOnlyList<FormulaDiagnostic> Diagnostics { get; set; } = [
+            new FormulaDiagnostic("Sheet1", 1, 2, FormulaDiagnosticStatus.NotCalculated, null)
+        ];
+
+        public bool ShouldFail { get; set; }
+
+        public int RenderCount { get; private set; }
+
+        public int DiagnosticsRenderCount { get; private set; }
+
+        public byte[] Render(IEnumerable<SheetLayout> layouts) {
+            RenderCount++;
+            return ExportedBytes;
+        }
+
+        public IReadOnlyList<FormulaDiagnostic> RenderWithFormulaDiagnostics(
+            IEnumerable<SheetLayout> layouts, Stream stream
+        ) {
+            DiagnosticsRenderCount++;
+            if (ShouldFail) {
+                throw new InvalidOperationException("Render failed.");
+            }
+
+            stream.Write(ExportedBytes, 0, ExportedBytes.Length);
+            return Diagnostics;
         }
     }
 

@@ -31,6 +31,7 @@ internal sealed class ExcelRendererTests {
 
         using (Assert.EnterMultipleScope()) {
             Assert.That(capabilities.SupportsStyles, Is.True);
+            Assert.That(capabilities.SupportsFormulaDiagnostics, Is.True);
             Assert.That(capabilities.SupportsMergedCells, Is.True);
             Assert.That(capabilities.SupportsFormulas, Is.True);
             Assert.That(capabilities.SupportsDataValidation, Is.True);
